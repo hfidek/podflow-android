@@ -12,6 +12,8 @@ import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.OfflineRetentionMode
+import com.podflow.app.data.model.OfflineRetentionPolicy
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +33,7 @@ data class BatchDownloadResult(
   val enqueuedCount: Int,
   val skippedTooShortCount: Int,
   val skippedUnknownDurationCount: Int,
+  val skippedTooOldCount: Int = 0,
 )
 
 class EpisodeDownloadManager(
@@ -92,15 +95,47 @@ class EpisodeDownloadManager(
     episodes: List<EpisodeEntity>,
     maxToEnqueue: Int = 5,
   ): BatchDownloadResult {
+    val sortedEpisodes = episodes.sortedByDescending { it.publishedAt }
+    val limit =
+      if (podcast.retentionMode == OfflineRetentionMode.BY_QUANTITY) {
+        val activeCount =
+          sortedEpisodes.count {
+            (it.downloadStatus == DownloadStatus.DOWNLOADED && hasLocalFile(it)) ||
+              it.downloadStatus == DownloadStatus.DOWNLOADING ||
+              it.downloadStatus == DownloadStatus.QUEUED
+          }
+        (podcast.retentionMaxCount.coerceAtLeast(1) - activeCount).coerceAtLeast(0)
+      } else {
+        OfflineRetentionPolicy.maxBatchDownloadCount(
+          mode = podcast.retentionMode,
+          maxCount = podcast.retentionMaxCount,
+          defaultLimit = maxToEnqueue,
+        )
+      }
+
     var enqueued = 0
     var skippedShort = 0
     var skippedUnknown = 0
+    var skippedTooOld = 0
+    val now = System.currentTimeMillis()
 
-    for (episode in episodes) {
-      if (enqueued >= maxToEnqueue) break
+    for (episode in sortedEpisodes) {
+      if (enqueued >= limit) break
       if (episode.isPlayed) continue
       if (episode.downloadStatus == DownloadStatus.DOWNLOADED && hasLocalFile(episode)) continue
       if (episode.downloadStatus == DownloadStatus.DOWNLOADING || episode.downloadStatus == DownloadStatus.QUEUED) continue
+
+      if (
+        !OfflineRetentionPolicy.isWithinRetentionAge(
+          episodePublishedAt = episode.publishedAt,
+          mode = podcast.retentionMode,
+          maxDays = podcast.retentionMaxDays,
+          nowMillis = now,
+        )
+      ) {
+        skippedTooOld++
+        continue
+      }
 
       when (
         val result =
@@ -126,7 +161,28 @@ class EpisodeDownloadManager(
       enqueuedCount = enqueued,
       skippedTooShortCount = skippedShort,
       skippedUnknownDurationCount = skippedUnknown,
+      skippedTooOldCount = skippedTooOld,
     )
+  }
+
+  suspend fun enforceRetentionPolicy(
+    podcast: PodcastEntity,
+    protectedEpisodeId: String? = null,
+  ): Int {
+    if (podcast.retentionMode == OfflineRetentionMode.UNLIMITED) return 0
+    val episodes = dao.getEpisodesForPodcast(podcast.feedUrl)
+    val toPrune =
+      OfflineRetentionPolicy.episodesToPrune(
+        episodes = episodes,
+        mode = podcast.retentionMode,
+        maxCount = podcast.retentionMaxCount,
+        maxDays = podcast.retentionMaxDays,
+        protectedEpisodeId = protectedEpisodeId,
+      )
+    for (episode in toPrune) {
+      deleteDownload(episode.id)
+    }
+    return toPrune.size
   }
 
   suspend fun cancelDownload(episodeId: String) {

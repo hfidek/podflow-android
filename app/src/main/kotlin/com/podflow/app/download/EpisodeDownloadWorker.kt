@@ -99,6 +99,15 @@ class EpisodeDownloadWorker(
             localFilePath = targetFile.absolutePath,
             fileSizeBytes = targetFile.length(),
           )
+
+          // Enforce per-podcast offline retention (keep by quantity or days old)
+          val podcast = dao.getPodcast(episode.podcastFeedUrl)
+          if (podcast != null) {
+            EpisodeDownloadManager(applicationContext, dao).enforceRetentionPolicy(
+              podcast = podcast,
+              protectedEpisodeId = episodeId,
+            )
+          }
         }
         Result.success()
       } catch (cancelled: CancellationException) {

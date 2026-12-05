@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.OfflineRetentionMode
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -31,7 +32,10 @@ interface PodcastDao {
     UPDATE podcasts
     SET downloadFilterEnabled = :filterEnabled,
         minDownloadDurationMinutes = :minDurationMinutes,
-        autoDownloadEnabled = :autoDownloadEnabled
+        autoDownloadEnabled = :autoDownloadEnabled,
+        retentionMode = :retentionMode,
+        retentionMaxCount = :retentionMaxCount,
+        retentionMaxDays = :retentionMaxDays
     WHERE feedUrl = :feedUrl
     """
   )
@@ -40,6 +44,9 @@ interface PodcastDao {
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
+    retentionMode: OfflineRetentionMode,
+    retentionMaxCount: Int,
+    retentionMaxDays: Int,
   )
 
   @Query("DELETE FROM podcasts WHERE feedUrl = :feedUrl")

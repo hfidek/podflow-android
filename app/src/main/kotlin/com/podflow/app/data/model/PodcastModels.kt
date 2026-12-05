@@ -8,6 +8,12 @@ enum class DownloadStatus {
   FAILED,
 }
 
+enum class OfflineRetentionMode {
+  UNLIMITED,
+  BY_QUANTITY,
+  BY_DAYS_OLD,
+}
+
 data class PodcastSearchResult(
   val feedUrl: String,
   val title: String,

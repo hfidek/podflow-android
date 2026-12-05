@@ -5,6 +5,7 @@ import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.PodcastSearchResult
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.data.remote.RssFeedParser
@@ -17,6 +18,7 @@ data class RefreshPodcastResult(
   val podcast: PodcastEntity,
   val totalEpisodes: Int,
   val autoDownloadResult: BatchDownloadResult? = null,
+  val prunedDownloadsCount: Int = 0,
 )
 
 class PodcastRepository(
@@ -59,6 +61,9 @@ class PodcastRepository(
           downloadFilterEnabled = existingPodcast?.downloadFilterEnabled ?: false,
           minDownloadDurationMinutes = existingPodcast?.minDownloadDurationMinutes ?: 30,
           autoDownloadEnabled = existingPodcast?.autoDownloadEnabled ?: false,
+          retentionMode = existingPodcast?.retentionMode ?: OfflineRetentionMode.UNLIMITED,
+          retentionMaxCount = existingPodcast?.retentionMaxCount ?: 5,
+          retentionMaxDays = existingPodcast?.retentionMaxDays ?: 30,
         )
       dao.upsertPodcast(podcastEntity)
 
@@ -85,6 +90,8 @@ class PodcastRepository(
         }
       dao.upsertEpisodes(mergedEpisodes)
 
+      val prunedCount = downloadManager.enforceRetentionPolicy(podcastEntity)
+
       val autoDownloadResult =
         if (podcastEntity.autoDownloadEnabled) {
           downloadManager.downloadMatchingEpisodes(
@@ -100,6 +107,7 @@ class PodcastRepository(
         podcast = podcastEntity,
         totalEpisodes = mergedEpisodes.size,
         autoDownloadResult = autoDownloadResult,
+        prunedDownloadsCount = prunedCount,
       )
     }
   }
@@ -123,17 +131,34 @@ class PodcastRepository(
     dao.deletePodcast(feedUrl)
   }
 
-  suspend fun updateDownloadFilterSettings(
+  suspend fun updatePodcastDownloadSettings(
     feedUrl: String,
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
-  ) {
+    retentionMode: OfflineRetentionMode,
+    retentionMaxCount: Int,
+    retentionMaxDays: Int,
+    protectedEpisodeId: String? = null,
+  ): Int {
+    val clampedMinutes = minDurationMinutes.coerceIn(0, 600)
+    val clampedCount = retentionMaxCount.coerceIn(1, 200)
+    val clampedDays = retentionMaxDays.coerceIn(1, 365)
+
     dao.updateDownloadSettings(
       feedUrl = feedUrl,
       filterEnabled = filterEnabled,
-      minDurationMinutes = minDurationMinutes.coerceIn(0, 600),
+      minDurationMinutes = clampedMinutes,
       autoDownloadEnabled = autoDownloadEnabled,
+      retentionMode = retentionMode,
+      retentionMaxCount = clampedCount,
+      retentionMaxDays = clampedDays,
+    )
+
+    val updatedPodcast = dao.getPodcast(feedUrl) ?: return 0
+    return downloadManager.enforceRetentionPolicy(
+      podcast = updatedPodcast,
+      protectedEpisodeId = protectedEpisodeId,
     )
   }
 

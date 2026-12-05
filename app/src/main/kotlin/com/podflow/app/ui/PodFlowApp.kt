@@ -127,16 +127,25 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               selectedPodcastFeedUrl = null
             }
           },
-          onSaveFilterSettings = { filterEnabled, minMinutes, autoDownload, downloadNow ->
-            viewModel.saveDownloadFilterSettings(
+          onSavePodcastSettings = {
+            filterEnabled,
+            minMinutes,
+            autoDownload,
+            retentionMode,
+            retentionMaxCount,
+            retentionMaxDays,
+            downloadNow ->
+            viewModel.savePodcastSettings(
               feedUrl = detailFeedUrl,
               filterEnabled = filterEnabled,
               minDurationMinutes = minMinutes,
               autoDownloadEnabled = autoDownload,
+              retentionMode = retentionMode,
+              retentionMaxCount = retentionMaxCount,
+              retentionMaxDays = retentionMaxDays,
               downloadMatchingNow = downloadNow,
             )
           },
-          onDownloadMatchingClick = { viewModel.downloadMatchingForPodcast(detailFeedUrl) },
           onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
           onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
           onCancelDownload = { viewModel.cancelDownload(it) },

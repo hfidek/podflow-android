@@ -16,15 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -55,11 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadFilterPolicy
+import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.player.PlaybackUiState
 import com.podflow.app.ui.components.EpisodeRow
 import com.podflow.app.ui.components.PodcastArtwork
@@ -74,22 +81,23 @@ fun PodcastDetailScreen(
   onBackClick: () -> Unit,
   onRefreshClick: () -> Unit,
   onUnsubscribeClick: () -> Unit,
-  onSaveFilterSettings: (
+  onSavePodcastSettings: (
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
+    retentionMode: OfflineRetentionMode,
+    retentionMaxCount: Int,
+    retentionMaxDays: Int,
     downloadMatchingNow: Boolean,
   ) -> Unit,
-  onDownloadMatchingClick: () -> Unit,
   onPlayEpisode: (EpisodeEntity, String) -> Unit,
   onDownloadEpisode: (EpisodeEntity, PodcastEntity) -> Unit,
   onCancelDownload: (String) -> Unit,
   onDeleteDownload: (String) -> Unit,
   onTogglePlayed: (EpisodeEntity) -> Unit,
 ) {
-  var showFilterSheet by remember { mutableStateOf(false) }
+  var showSettingsSheet by remember { mutableStateOf(false) }
   var showUnsubscribeDialog by remember { mutableStateOf(false) }
-  var onlyShowMatchingFilter by remember { mutableStateOf(false) }
 
   Column(modifier = Modifier.fillMaxSize()) {
     TopAppBar(
@@ -113,8 +121,11 @@ fun PodcastDetailScreen(
             Icon(Icons.Default.Refresh, contentDescription = "Refresh podcast")
           }
         }
-        IconButton(onClick = { showUnsubscribeDialog = true }) {
-          Icon(Icons.Default.DeleteOutline, contentDescription = "Unsubscribe")
+        IconButton(onClick = { showSettingsSheet = true }) {
+          Icon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = "Podcast settings",
+          )
         }
       },
     )
@@ -130,28 +141,20 @@ fun PodcastDetailScreen(
       return
     }
 
-    val matchingCount =
-      remember(episodes, podcast.downloadFilterEnabled, podcast.minDownloadDurationMinutes) {
-        episodes.count {
-          DownloadFilterPolicy.isEligible(
-            episodeDurationSeconds = it.durationSeconds,
-            filterEnabled = podcast.downloadFilterEnabled,
-            minDurationMinutes = podcast.minDownloadDurationMinutes,
-          )
-        }
-      }
-
+    // Hide any episodes that do not pass this podcast's length filter
     val visibleEpisodes =
-      if (onlyShowMatchingFilter && podcast.downloadFilterEnabled) {
-        episodes.filter {
-          DownloadFilterPolicy.isEligible(
-            episodeDurationSeconds = it.durationSeconds,
-            filterEnabled = podcast.downloadFilterEnabled,
-            minDurationMinutes = podcast.minDownloadDurationMinutes,
-          )
+      remember(episodes, podcast.downloadFilterEnabled, podcast.minDownloadDurationMinutes) {
+        if (podcast.downloadFilterEnabled && podcast.minDownloadDurationMinutes > 0) {
+          episodes.filter {
+            DownloadFilterPolicy.isEligible(
+              episodeDurationSeconds = it.durationSeconds,
+              filterEnabled = true,
+              minDurationMinutes = podcast.minDownloadDurationMinutes,
+            )
+          }
+        } else {
+          episodes
         }
-      } else {
-        episodes
       }
 
     LazyColumn(
@@ -163,19 +166,9 @@ fun PodcastDetailScreen(
         PodcastHeaderSection(podcast = podcast)
       }
 
-      item(key = "download_filter_card") {
-        PerPodcastDownloadFilterCard(
-          podcast = podcast,
-          matchingCount = matchingCount,
-          totalCount = episodes.size,
-          onConfigureClick = { showFilterSheet = true },
-          onDownloadMatchingClick = onDownloadMatchingClick,
-        )
-      }
-
       item(key = "episodes_header") {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -184,41 +177,101 @@ fun PodcastDetailScreen(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
           )
-          if (podcast.downloadFilterEnabled) {
-            FilterChip(
-              selected = onlyShowMatchingFilter,
-              onClick = { onlyShowMatchingFilter = !onlyShowMatchingFilter },
-              label = { Text("≥ ${podcast.minDownloadDurationMinutes}m only") },
+          val activeSummary = buildActiveSettingsTag(podcast)
+          if (activeSummary != null) {
+            Text(
+              text = activeSummary,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.secondary,
+              fontWeight = FontWeight.Medium,
             )
           }
         }
       }
 
-      items(visibleEpisodes, key = { it.id }) { episode ->
-        val isCurrent = playbackState.currentEpisode?.id == episode.id
-        EpisodeRow(
-          episode = episode,
-          podcast = podcast,
-          isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
-          isCurrentEpisode = isCurrent,
-          showPodcastName = false,
-          onPlayClick = { onPlayEpisode(episode, podcast.title) },
-          onDownloadClick = { onDownloadEpisode(episode, podcast) },
-          onCancelDownloadClick = { onCancelDownload(episode.id) },
-          onDeleteDownloadClick = { onDeleteDownload(episode.id) },
-          onTogglePlayedClick = { onTogglePlayed(episode) },
-        )
+      if (visibleEpisodes.isEmpty() && episodes.isNotEmpty() && podcast.downloadFilterEnabled) {
+        item(key = "all_filtered_empty") {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+          ) {
+            Column(
+              modifier = Modifier.padding(20.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.FilterAlt,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(
+                text = "No episodes match your ≥ ${podcast.minDownloadDurationMinutes} min filter",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+              )
+              Text(
+                text = "Open the settings menu in the top right to lower or turn off the length filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+              )
+              FilledTonalButton(onClick = { showSettingsSheet = true }) {
+                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Open Settings")
+              }
+            }
+          }
+        }
+      } else {
+        items(visibleEpisodes, key = { it.id }) { episode ->
+          val isCurrent = playbackState.currentEpisode?.id == episode.id
+          EpisodeRow(
+            episode = episode,
+            podcast = podcast,
+            isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
+            isCurrentEpisode = isCurrent,
+            showPodcastName = false,
+            onPlayClick = { onPlayEpisode(episode, podcast.title) },
+            onDownloadClick = { onDownloadEpisode(episode, podcast) },
+            onCancelDownloadClick = { onCancelDownload(episode.id) },
+            onDeleteDownloadClick = { onDeleteDownload(episode.id) },
+            onTogglePlayedClick = { onTogglePlayed(episode) },
+          )
+        }
       }
     }
 
-    if (showFilterSheet) {
-      DownloadFilterBottomSheet(
+    if (showSettingsSheet) {
+      PodcastSettingsBottomSheet(
         podcast = podcast,
         episodes = episodes,
-        onDismiss = { showFilterSheet = false },
-        onSave = { filterEnabled, minMinutes, autoDownload, downloadNow ->
-          showFilterSheet = false
-          onSaveFilterSettings(filterEnabled, minMinutes, autoDownload, downloadNow)
+        onDismiss = { showSettingsSheet = false },
+        onSave = {
+          filterEnabled,
+          minMinutes,
+          autoDownload,
+          retentionMode,
+          retentionMaxCount,
+          retentionMaxDays,
+          downloadNow ->
+          showSettingsSheet = false
+          onSavePodcastSettings(
+            filterEnabled,
+            minMinutes,
+            autoDownload,
+            retentionMode,
+            retentionMaxCount,
+            retentionMaxDays,
+            downloadNow,
+          )
+        },
+        onUnsubscribeRequested = {
+          showSettingsSheet = false
+          showUnsubscribeDialog = true
         },
       )
     }
@@ -248,6 +301,20 @@ fun PodcastDetailScreen(
       )
     }
   }
+}
+
+private fun buildActiveSettingsTag(podcast: PodcastEntity): String? {
+  val parts = buildList {
+    if (podcast.downloadFilterEnabled && podcast.minDownloadDurationMinutes > 0) {
+      add("≥ ${podcast.minDownloadDurationMinutes}m")
+    }
+    when (podcast.retentionMode) {
+      OfflineRetentionMode.BY_QUANTITY -> add("Keep ${podcast.retentionMaxCount}")
+      OfflineRetentionMode.BY_DAYS_OLD -> add("Keep ${podcast.retentionMaxDays}d")
+      OfflineRetentionMode.UNLIMITED -> Unit
+    }
+  }
+  return if (parts.isEmpty()) null else parts.joinToString(" • ")
 }
 
 @Composable
@@ -305,72 +372,9 @@ private fun PodcastHeaderSection(podcast: PodcastEntity) {
   }
 }
 
-@Composable
-private fun PerPodcastDownloadFilterCard(
-  podcast: PodcastEntity,
-  matchingCount: Int,
-  totalCount: Int,
-  onConfigureClick: () -> Unit,
-  onDownloadMatchingClick: () -> Unit,
-) {
-  Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(modifier = Modifier.padding(14.dp)) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          imageVector = Icons.Default.FilterAlt,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.secondary,
-        )
-        Text(
-          text = "Offline Download Length Filter",
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.weight(1f),
-        )
-      }
-      Spacer(modifier = Modifier.height(6.dp))
-      val summary =
-        if (podcast.downloadFilterEnabled && podcast.minDownloadDurationMinutes > 0) {
-          "Only download episodes ≥ ${podcast.minDownloadDurationMinutes} min ($matchingCount of $totalCount episodes match)" +
-            if (podcast.autoDownloadEnabled) " • Auto-download ON" else ""
-        } else {
-          "Off — all episode lengths allowed for this podcast" +
-            if (podcast.autoDownloadEnabled) " • Auto-download ON" else ""
-        }
-      Text(
-        text = summary,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FilledTonalButton(onClick = onConfigureClick, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Filter Settings")
-        }
-        OutlinedButton(onClick = onDownloadMatchingClick, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Download Top")
-        }
-      }
-    }
-  }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun DownloadFilterBottomSheet(
+private fun PodcastSettingsBottomSheet(
   podcast: PodcastEntity,
   episodes: List<EpisodeEntity>,
   onDismiss: () -> Unit,
@@ -378,10 +382,15 @@ private fun DownloadFilterBottomSheet(
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
+    retentionMode: OfflineRetentionMode,
+    retentionMaxCount: Int,
+    retentionMaxDays: Int,
     downloadMatchingNow: Boolean,
   ) -> Unit,
+  onUnsubscribeRequested: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
   var filterEnabled by remember(podcast.feedUrl) { mutableStateOf(podcast.downloadFilterEnabled) }
   var minMinutes by remember(podcast.feedUrl) {
     mutableIntStateOf(podcast.minDownloadDurationMinutes.coerceAtLeast(1))
@@ -389,6 +398,21 @@ private fun DownloadFilterBottomSheet(
   var customMinutesInput by remember(podcast.feedUrl) {
     mutableStateOf(podcast.minDownloadDurationMinutes.coerceAtLeast(1).toString())
   }
+
+  var retentionMode by remember(podcast.feedUrl) { mutableStateOf(podcast.retentionMode) }
+  var retentionMaxCount by remember(podcast.feedUrl) {
+    mutableIntStateOf(podcast.retentionMaxCount.coerceAtLeast(1))
+  }
+  var retentionCountInput by remember(podcast.feedUrl) {
+    mutableStateOf(podcast.retentionMaxCount.coerceAtLeast(1).toString())
+  }
+  var retentionMaxDays by remember(podcast.feedUrl) {
+    mutableIntStateOf(podcast.retentionMaxDays.coerceAtLeast(1))
+  }
+  var retentionDaysInput by remember(podcast.feedUrl) {
+    mutableStateOf(podcast.retentionMaxDays.coerceAtLeast(1).toString())
+  }
+
   var autoDownloadEnabled by remember(podcast.feedUrl) { mutableStateOf(podcast.autoDownloadEnabled) }
 
   val matchingCount =
@@ -401,41 +425,69 @@ private fun DownloadFilterBottomSheet(
         )
       }
     }
+  val hiddenCount = (episodes.size - matchingCount).coerceAtLeast(0)
 
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
     Column(
       modifier =
         Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
           .navigationBarsPadding()
           .padding(horizontal = 20.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Text(
-        text = "Download Filter for ${podcast.title}",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = "This setting applies only to this podcast.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Default.Settings,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Podcast Settings",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = podcast.title,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
 
+      HorizontalDivider()
+
+      // Section 1: Episode Length Filter
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.FilterAlt,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Episode Length Filter",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
           Text(
-            text = "Only download episodes longer than...",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-          )
-          Text(
-            text = "Skip trailers, clips, and short announcements when downloading offline",
+            text = "Only show and download episodes longer than a minimum length",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -514,7 +566,7 @@ private fun DownloadFilterBottomSheet(
             )
 
             Text(
-              text = "$matchingCount of ${episodes.size} episodes in this feed match (≥ $minMinutes min)",
+              text = "$matchingCount of ${episodes.size} episodes shown • $hiddenCount hidden",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.secondary,
               fontWeight = FontWeight.Medium,
@@ -525,6 +577,185 @@ private fun DownloadFilterBottomSheet(
 
       HorizontalDivider()
 
+      // Section 2: Offline Retention Limit (Quantity or Days Old)
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Default.Storage,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+          )
+          Text(
+            text = "Keep Offline Episodes on Device",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+        Text(
+          text = "Automatically remove older offline files for this podcast by quantity or age.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        val retentionOptions =
+          listOf(
+            OfflineRetentionMode.UNLIMITED to "All",
+            OfflineRetentionMode.BY_QUANTITY to "Quantity",
+            OfflineRetentionMode.BY_DAYS_OLD to "Days Old",
+          )
+
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+          retentionOptions.forEachIndexed { index, (mode, label) ->
+            SegmentedButton(
+              shape = SegmentedButtonDefaults.itemShape(index = index, count = retentionOptions.size),
+              onClick = { retentionMode = mode },
+              selected = retentionMode == mode,
+            ) {
+              Text(label, maxLines = 1)
+            }
+          }
+        }
+
+        when (retentionMode) {
+          OfflineRetentionMode.UNLIMITED -> {
+            Text(
+              text = "All downloaded episodes for this podcast will stay on your device until you delete them.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          OfflineRetentionMode.BY_QUANTITY -> {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "Keep latest episodes offline",
+                    style = MaterialTheme.typography.labelLarge,
+                  )
+                  Text(
+                    text = "$retentionMaxCount episode${if (retentionMaxCount == 1) "" else "s"}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  listOf(1, 3, 5, 10, 20).forEach { count ->
+                    FilterChip(
+                      selected = retentionMaxCount == count,
+                      onClick = {
+                        retentionMaxCount = count
+                        retentionCountInput = count.toString()
+                      },
+                      label = { Text("$count") },
+                    )
+                  }
+                }
+
+                OutlinedTextField(
+                  value = retentionCountInput,
+                  onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(3)
+                    retentionCountInput = digits
+                    digits.toIntOrNull()?.takeIf { it > 0 }?.let {
+                      retentionMaxCount = it.coerceIn(1, 200)
+                    }
+                  },
+                  label = { Text("Episodes to keep offline") },
+                  suffix = { Text("episodes") },
+                  singleLine = true,
+                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+            }
+          }
+          OfflineRetentionMode.BY_DAYS_OLD -> {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "Keep episodes published within",
+                    style = MaterialTheme.typography.labelLarge,
+                  )
+                  Text(
+                    text = "$retentionMaxDays day${if (retentionMaxDays == 1) "" else "s"}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  listOf(3, 7, 14, 30, 60, 90).forEach { days ->
+                    FilterChip(
+                      selected = retentionMaxDays == days,
+                      onClick = {
+                        retentionMaxDays = days
+                        retentionDaysInput = days.toString()
+                      },
+                      label = { Text("${days}d") },
+                    )
+                  }
+                }
+
+                OutlinedTextField(
+                  value = retentionDaysInput,
+                  onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(3)
+                    retentionDaysInput = digits
+                    digits.toIntOrNull()?.takeIf { it > 0 }?.let {
+                      retentionMaxDays = it.coerceIn(1, 365)
+                    }
+                  },
+                  label = { Text("Maximum age to keep offline") },
+                  suffix = { Text("days") },
+                  singleLine = true,
+                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+            }
+          }
+        }
+      }
+
+      HorizontalDivider()
+
+      // Section 3: Auto-download
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -537,12 +768,7 @@ private fun DownloadFilterBottomSheet(
             fontWeight = FontWeight.SemiBold,
           )
           Text(
-            text =
-              if (filterEnabled) {
-                "Automatically download new episodes ≥ $minMinutes min when refreshing this show"
-              } else {
-                "Automatically download new episodes when refreshing this show"
-              },
+            text = "Automatically download new matching episodes when refreshing this podcast",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -554,21 +780,57 @@ private fun DownloadFilterBottomSheet(
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         OutlinedButton(
-          onClick = { onSave(filterEnabled, minMinutes, autoDownloadEnabled, false) },
+          onClick = {
+            onSave(
+              filterEnabled,
+              minMinutes,
+              autoDownloadEnabled,
+              retentionMode,
+              retentionMaxCount,
+              retentionMaxDays,
+              false,
+            )
+          },
           modifier = Modifier.weight(1f),
         ) {
-          Text("Save Filter")
+          Text("Save Settings")
         }
         Button(
-          onClick = { onSave(filterEnabled, minMinutes, autoDownloadEnabled, true) },
+          onClick = {
+            onSave(
+              filterEnabled,
+              minMinutes,
+              autoDownloadEnabled,
+              retentionMode,
+              retentionMaxCount,
+              retentionMaxDays,
+              true,
+            )
+          },
           modifier = Modifier.weight(1f),
         ) {
           Text("Save & Download")
         }
+      }
+
+      HorizontalDivider()
+
+      TextButton(
+        onClick = onUnsubscribeRequested,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Default.DeleteOutline,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.error,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Unsubscribe from Podcast", color = MaterialTheme.colorScheme.error)
       }
     }
   }

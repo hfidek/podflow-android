@@ -9,6 +9,7 @@ import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadFilterPolicy
+import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.PodcastSearchResult
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.download.DownloadRequestResult
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,6 +56,15 @@ class PodFlowViewModel(
   val recentEpisodes: StateFlow<List<EpisodeWithPodcast>> =
     repository
       .observeRecentEpisodes()
+      .map { list ->
+        list.filter { item ->
+          DownloadFilterPolicy.isEligible(
+            episodeDurationSeconds = item.episode.durationSeconds,
+            filterEnabled = item.podcast.downloadFilterEnabled,
+            minDurationMinutes = item.podcast.minDownloadDurationMinutes,
+          )
+        }
+      }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val downloadedEpisodes: StateFlow<List<EpisodeWithPodcast>> =
@@ -150,11 +161,16 @@ class PodFlowViewModel(
       repository
         .refreshPodcast(feedUrl)
         .onSuccess { result ->
-          val autoInfo =
+          val extras = buildList {
             result.autoDownloadResult?.takeIf { it.enqueuedCount > 0 }?.let {
-              " • Auto-downloading ${it.enqueuedCount} matching"
-            }.orEmpty()
-          _messages.tryEmit("Updated ${result.podcast.title}$autoInfo")
+              add("Auto-downloading ${it.enqueuedCount}")
+            }
+            if (result.prunedDownloadsCount > 0) {
+              add("Cleaned ${result.prunedDownloadsCount} old offline")
+            }
+          }
+          val suffix = if (extras.isNotEmpty()) " • ${extras.joinToString(" • ")}" else ""
+          _messages.tryEmit("Updated ${result.podcast.title}$suffix")
         }
         .onFailure { err ->
           _messages.tryEmit(err.localizedMessage ?: "Refresh failed")
@@ -171,57 +187,50 @@ class PodFlowViewModel(
     }
   }
 
-  fun saveDownloadFilterSettings(
+  fun savePodcastSettings(
     feedUrl: String,
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
+    retentionMode: OfflineRetentionMode,
+    retentionMaxCount: Int,
+    retentionMaxDays: Int,
     downloadMatchingNow: Boolean = false,
   ) {
     viewModelScope.launch {
-      repository.updateDownloadFilterSettings(
-        feedUrl = feedUrl,
-        filterEnabled = filterEnabled,
-        minDurationMinutes = minDurationMinutes,
-        autoDownloadEnabled = autoDownloadEnabled,
-      )
+      val prunedCount =
+        repository.updatePodcastDownloadSettings(
+          feedUrl = feedUrl,
+          filterEnabled = filterEnabled,
+          minDurationMinutes = minDurationMinutes,
+          autoDownloadEnabled = autoDownloadEnabled,
+          retentionMode = retentionMode,
+          retentionMaxCount = retentionMaxCount,
+          retentionMaxDays = retentionMaxDays,
+          protectedEpisodeId = playbackState.value.currentEpisode?.id,
+        )
+
       if (downloadMatchingNow) {
         val batch = repository.downloadMatchingEpisodesForPodcast(feedUrl)
-        val skipped = batch.skippedTooShortCount + batch.skippedUnknownDurationCount
-        val summary =
-          buildString {
-            append("Filter saved • Queued ${batch.enqueuedCount} episode")
-            if (batch.enqueuedCount != 1) append("s")
-            if (skipped > 0 && filterEnabled) {
-              append(" (skipped $skipped under ${minDurationMinutes}m)")
-            }
+        val parts = buildList {
+          add("Settings saved")
+          if (batch.enqueuedCount > 0) {
+            add("Queued ${batch.enqueuedCount} episode${if (batch.enqueuedCount == 1) "" else "s"}")
           }
-        _messages.tryEmit(summary)
-      } else {
-        val label =
-          if (filterEnabled && minDurationMinutes > 0) {
-            "Download filter set: only episodes ≥ ${minDurationMinutes} min"
-          } else {
-            "Download length filter turned off"
+          if (prunedCount > 0) {
+            add("Removed $prunedCount old offline")
           }
-        _messages.tryEmit(label)
-      }
-    }
-  }
-
-  fun downloadMatchingForPodcast(feedUrl: String) {
-    viewModelScope.launch {
-      val batch = repository.downloadMatchingEpisodesForPodcast(feedUrl)
-      val skipped = batch.skippedTooShortCount + batch.skippedUnknownDurationCount
-      val message =
-        when {
-          batch.enqueuedCount > 0 && skipped > 0 ->
-            "Queued ${batch.enqueuedCount} matching episodes (skipped $skipped by length filter)"
-          batch.enqueuedCount > 0 -> "Queued ${batch.enqueuedCount} episodes for offline playback"
-          skipped > 0 -> "No matching unplayed episodes ($skipped skipped by length filter)"
-          else -> "All eligible episodes are already downloaded or played"
         }
-      _messages.tryEmit(message)
+        _messages.tryEmit(parts.joinToString(" • "))
+      } else {
+        val parts = buildList {
+          add("Podcast settings saved")
+          if (prunedCount > 0) {
+            add("Removed $prunedCount old offline episode${if (prunedCount == 1) "" else "s"}")
+          }
+        }
+        _messages.tryEmit(parts.joinToString(" • "))
+      }
     }
   }
 

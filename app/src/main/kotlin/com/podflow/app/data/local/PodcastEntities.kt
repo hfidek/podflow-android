@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import androidx.room.TypeConverter
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.OfflineRetentionMode
 
 @Entity(tableName = "podcasts")
 data class PodcastEntity(
@@ -21,6 +22,9 @@ data class PodcastEntity(
   val downloadFilterEnabled: Boolean = false,
   val minDownloadDurationMinutes: Int = 30,
   val autoDownloadEnabled: Boolean = false,
+  val retentionMode: OfflineRetentionMode = OfflineRetentionMode.UNLIMITED,
+  val retentionMaxCount: Int = 5,
+  val retentionMaxDays: Int = 30,
 )
 
 @Entity(
@@ -72,4 +76,11 @@ class Converters {
   @TypeConverter
   fun toDownloadStatus(value: String): DownloadStatus =
     runCatching { DownloadStatus.valueOf(value) }.getOrDefault(DownloadStatus.NOT_DOWNLOADED)
+
+  @TypeConverter
+  fun fromRetentionMode(mode: OfflineRetentionMode): String = mode.name
+
+  @TypeConverter
+  fun toRetentionMode(value: String): OfflineRetentionMode =
+    runCatching { OfflineRetentionMode.valueOf(value) }.getOrDefault(OfflineRetentionMode.UNLIMITED)
 }
