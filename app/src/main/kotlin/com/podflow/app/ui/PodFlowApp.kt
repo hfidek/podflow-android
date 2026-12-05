@@ -1,0 +1,240 @@
+package com.podflow.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.podflow.app.data.model.DownloadFilterPolicy
+import com.podflow.app.ui.components.MiniPlayerBar
+import com.podflow.app.ui.components.NowPlayingSheet
+import com.podflow.app.ui.screens.DiscoverScreen
+import com.podflow.app.ui.screens.DownloadsScreen
+import com.podflow.app.ui.screens.LibraryScreen
+import com.podflow.app.ui.screens.PodcastDetailScreen
+
+enum class PodFlowTab(val label: String) {
+  LIBRARY("Library"),
+  DISCOVER("Discover"),
+  DOWNLOADS("Downloads"),
+}
+
+@Composable
+fun PodFlowApp(viewModel: PodFlowViewModel) {
+  val podcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
+  val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
+  val downloads by viewModel.downloadedEpisodes.collectAsStateWithLifecycle()
+  val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
+  val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+  val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+  val pendingFilterOverride by viewModel.pendingFilterOverride.collectAsStateWithLifecycle()
+
+  var currentTab by rememberSaveable { mutableStateOf(PodFlowTab.LIBRARY) }
+  var selectedPodcastFeedUrl by rememberSaveable { mutableStateOf<String?>(null) }
+  var showNowPlayingSheet by rememberSaveable { mutableStateOf(false) }
+
+  BackHandler(enabled = selectedPodcastFeedUrl != null) {
+    selectedPodcastFeedUrl = null
+  }
+
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  LaunchedEffect(Unit) {
+    viewModel.messages.collect { message ->
+      snackbarHostState.showSnackbar(message)
+    }
+  }
+
+  val subscribedFeedUrls = remember(podcasts) { podcasts.map { it.feedUrl }.toSet() }
+
+  Scaffold(
+    snackbarHost = { SnackbarHost(snackbarHostState) },
+    bottomBar = {
+      Column {
+        if (playbackState.currentEpisode != null) {
+          MiniPlayerBar(
+            state = playbackState,
+            onExpandClick = { showNowPlayingSheet = true },
+            onPlayPauseClick = { viewModel.playbackController.togglePlayPause() },
+            onSkipForwardClick = { viewModel.playbackController.skipForward() },
+          )
+        }
+
+        if (selectedPodcastFeedUrl == null) {
+          NavigationBar {
+            NavigationBarItem(
+              selected = currentTab == PodFlowTab.LIBRARY,
+              onClick = { currentTab = PodFlowTab.LIBRARY },
+              icon = { Icon(Icons.Default.Podcasts, contentDescription = null) },
+              label = { Text(PodFlowTab.LIBRARY.label) },
+            )
+            NavigationBarItem(
+              selected = currentTab == PodFlowTab.DISCOVER,
+              onClick = { currentTab = PodFlowTab.DISCOVER },
+              icon = { Icon(Icons.Default.Explore, contentDescription = null) },
+              label = { Text(PodFlowTab.DISCOVER.label) },
+            )
+            NavigationBarItem(
+              selected = currentTab == PodFlowTab.DOWNLOADS,
+              onClick = { currentTab = PodFlowTab.DOWNLOADS },
+              icon = { Icon(Icons.Default.DownloadForOffline, contentDescription = null) },
+              label = { Text(PodFlowTab.DOWNLOADS.label) },
+            )
+          }
+        }
+      }
+    },
+  ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      val detailFeedUrl = selectedPodcastFeedUrl
+      if (detailFeedUrl != null) {
+        val podcastFlow = remember(detailFeedUrl) { viewModel.observePodcast(detailFeedUrl) }
+        val episodesFlow = remember(detailFeedUrl) { viewModel.observeEpisodes(detailFeedUrl) }
+        val podcast by podcastFlow.collectAsStateWithLifecycle(initialValue = null)
+        val episodes by episodesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+        PodcastDetailScreen(
+          podcast = podcast,
+          episodes = episodes,
+          playbackState = playbackState,
+          isRefreshing = isRefreshing,
+          onBackClick = { selectedPodcastFeedUrl = null },
+          onRefreshClick = { viewModel.refreshPodcast(detailFeedUrl) },
+          onUnsubscribeClick = {
+            viewModel.unsubscribe(detailFeedUrl) {
+              selectedPodcastFeedUrl = null
+            }
+          },
+          onSaveFilterSettings = { filterEnabled, minMinutes, autoDownload, downloadNow ->
+            viewModel.saveDownloadFilterSettings(
+              feedUrl = detailFeedUrl,
+              filterEnabled = filterEnabled,
+              minDurationMinutes = minMinutes,
+              autoDownloadEnabled = autoDownload,
+              downloadMatchingNow = downloadNow,
+            )
+          },
+          onDownloadMatchingClick = { viewModel.downloadMatchingForPodcast(detailFeedUrl) },
+          onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+          onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
+          onCancelDownload = { viewModel.cancelDownload(it) },
+          onDeleteDownload = { viewModel.deleteDownload(it) },
+          onTogglePlayed = { viewModel.togglePlayed(it) },
+        )
+      } else {
+        when (currentTab) {
+          PodFlowTab.LIBRARY -> {
+            LibraryScreen(
+              podcasts = podcasts,
+              recentEpisodes = recentEpisodes,
+              playbackState = playbackState,
+              isRefreshing = isRefreshing,
+              onRefreshAll = { viewModel.refreshAllPodcasts() },
+              onPodcastClick = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
+              onGoToDiscover = { currentTab = PodFlowTab.DISCOVER },
+              onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+              onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
+              onCancelDownload = { viewModel.cancelDownload(it) },
+              onDeleteDownload = { viewModel.deleteDownload(it) },
+              onTogglePlayed = { viewModel.togglePlayed(it) },
+            )
+          }
+          PodFlowTab.DISCOVER -> {
+            DiscoverScreen(
+              state = discoverState,
+              subscribedFeedUrls = subscribedFeedUrls,
+              onQueryChange = { viewModel.updateSearchQuery(it) },
+              onSearchSubmit = { viewModel.searchPodcasts() },
+              onSubscribe = { result ->
+                viewModel.subscribe(
+                  feedUrl = result.feedUrl,
+                  fallbackArtworkUrl = result.artworkUrl,
+                )
+              },
+              onSubscribeRssUrl = { rssUrl ->
+                viewModel.subscribe(feedUrl = rssUrl) { subscribedUrl ->
+                  selectedPodcastFeedUrl = subscribedUrl
+                }
+              },
+              onOpenPodcast = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
+            )
+          }
+          PodFlowTab.DOWNLOADS -> {
+            DownloadsScreen(
+              downloads = downloads,
+              playbackState = playbackState,
+              onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+              onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
+              onCancelDownload = { viewModel.cancelDownload(it) },
+              onDeleteDownload = { viewModel.deleteDownload(it) },
+              onTogglePlayed = { viewModel.togglePlayed(it) },
+            )
+          }
+        }
+      }
+    }
+  }
+
+  if (showNowPlayingSheet && playbackState.currentEpisode != null) {
+    NowPlayingSheet(
+      state = playbackState,
+      onDismiss = { showNowPlayingSheet = false },
+      onPlayPauseClick = { viewModel.playbackController.togglePlayPause() },
+      onSeekTo = { viewModel.playbackController.seekTo(it) },
+      onSkipBackward = { viewModel.playbackController.skipBackward() },
+      onSkipForward = { viewModel.playbackController.skipForward() },
+      onSpeedSelected = { viewModel.playbackController.setPlaybackSpeed(it) },
+    )
+  }
+
+  pendingFilterOverride?.let { pending ->
+    val reasonText =
+      when (pending.eligibility) {
+        DownloadFilterPolicy.Eligibility.TOO_SHORT ->
+          "\"${pending.episode.title}\" is ${Formatters.formatDurationSeconds(pending.episode.durationSeconds)}, " +
+            "which is shorter than your ${pending.minDurationMinutes} min offline download filter for ${pending.podcast.title}."
+        DownloadFilterPolicy.Eligibility.UNKNOWN_DURATION ->
+          "\"${pending.episode.title}\" has an unknown duration in the RSS feed, " +
+            "so it was held back by your ${pending.minDurationMinutes} min offline download filter for ${pending.podcast.title}."
+        DownloadFilterPolicy.Eligibility.ELIGIBLE -> ""
+      }
+
+    AlertDialog(
+      onDismissRequest = { viewModel.dismissOverrideDownload() },
+      title = { Text("Filtered by Episode Length") },
+      text = { Text("$reasonText\n\nDownload this episode anyway?") },
+      confirmButton = {
+        TextButton(onClick = { viewModel.confirmOverrideDownload() }) {
+          Text("Download Anyway")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { viewModel.dismissOverrideDownload() }) {
+          Text("Skip")
+        }
+      },
+    )
+  }
+}

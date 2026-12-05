@@ -1,0 +1,131 @@
+package com.podflow.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import com.podflow.app.data.model.DownloadStatus
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PodcastDao {
+
+  @Query("SELECT * FROM podcasts ORDER BY subscribedAt DESC")
+  fun observePodcasts(): Flow<List<PodcastEntity>>
+
+  @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl LIMIT 1")
+  fun observePodcast(feedUrl: String): Flow<PodcastEntity?>
+
+  @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl LIMIT 1")
+  suspend fun getPodcast(feedUrl: String): PodcastEntity?
+
+  @Query("SELECT * FROM podcasts")
+  suspend fun getAllPodcasts(): List<PodcastEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertPodcast(podcast: PodcastEntity)
+
+  @Query(
+    """
+    UPDATE podcasts
+    SET downloadFilterEnabled = :filterEnabled,
+        minDownloadDurationMinutes = :minDurationMinutes,
+        autoDownloadEnabled = :autoDownloadEnabled
+    WHERE feedUrl = :feedUrl
+    """
+  )
+  suspend fun updateDownloadSettings(
+    feedUrl: String,
+    filterEnabled: Boolean,
+    minDurationMinutes: Int,
+    autoDownloadEnabled: Boolean,
+  )
+
+  @Query("DELETE FROM podcasts WHERE feedUrl = :feedUrl")
+  suspend fun deletePodcast(feedUrl: String)
+
+  @Query("SELECT * FROM episodes WHERE podcastFeedUrl = :feedUrl ORDER BY publishedAt DESC")
+  fun observeEpisodesForPodcast(feedUrl: String): Flow<List<EpisodeEntity>>
+
+  @Query("SELECT * FROM episodes WHERE podcastFeedUrl = :feedUrl ORDER BY publishedAt DESC")
+  suspend fun getEpisodesForPodcast(feedUrl: String): List<EpisodeEntity>
+
+  @Query("SELECT * FROM episodes WHERE id = :episodeId LIMIT 1")
+  fun observeEpisode(episodeId: String): Flow<EpisodeEntity?>
+
+  @Query("SELECT * FROM episodes WHERE id = :episodeId LIMIT 1")
+  suspend fun getEpisode(episodeId: String): EpisodeEntity?
+
+  @Transaction
+  @Query("SELECT * FROM episodes WHERE id = :episodeId LIMIT 1")
+  suspend fun getEpisodeWithPodcast(episodeId: String): EpisodeWithPodcast?
+
+  @Transaction
+  @Query(
+    """
+    SELECT * FROM episodes
+    WHERE downloadStatus IN ('DOWNLOADED', 'DOWNLOADING', 'QUEUED', 'FAILED')
+    ORDER BY
+      CASE downloadStatus
+        WHEN 'DOWNLOADING' THEN 0
+        WHEN 'QUEUED' THEN 1
+        WHEN 'FAILED' THEN 2
+        ELSE 3
+      END,
+      publishedAt DESC
+    """
+  )
+  fun observeDownloads(): Flow<List<EpisodeWithPodcast>>
+
+  @Transaction
+  @Query("SELECT * FROM episodes ORDER BY publishedAt DESC LIMIT :limit")
+  fun observeRecentEpisodes(limit: Int = 60): Flow<List<EpisodeWithPodcast>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertEpisodes(episodes: List<EpisodeEntity>)
+
+  @Query(
+    """
+    UPDATE episodes
+    SET playbackPositionMs = :positionMs,
+        isPlayed = :isPlayed
+    WHERE id = :episodeId
+    """
+  )
+  suspend fun updatePlaybackProgress(
+    episodeId: String,
+    positionMs: Long,
+    isPlayed: Boolean,
+  )
+
+  @Query(
+    """
+    UPDATE episodes
+    SET downloadStatus = :status,
+        downloadProgress = :progress,
+        localFilePath = :localFilePath,
+        fileSizeBytes = :fileSizeBytes
+    WHERE id = :episodeId
+    """
+  )
+  suspend fun updateDownloadState(
+    episodeId: String,
+    status: DownloadStatus,
+    progress: Int,
+    localFilePath: String?,
+    fileSizeBytes: Long,
+  )
+
+  @Query(
+    """
+    UPDATE episodes
+    SET downloadStatus = 'NOT_DOWNLOADED',
+        downloadProgress = 0,
+        localFilePath = NULL,
+        fileSizeBytes = 0
+    WHERE id = :episodeId
+    """
+  )
+  suspend fun clearDownload(episodeId: String)
+}
