@@ -54,6 +54,17 @@ class PodcastRepository(
   val globalSettings: StateFlow<GlobalPodcastSettings> = globalSettingsStore.settings
   val linkedBackupUri: StateFlow<String?> = statsAndBackupPrefs.linkedBackupUri
   val lastBackupTimeMs: StateFlow<Long> = statsAndBackupPrefs.lastBackupTimeMs
+  val autoBackupEnabled: StateFlow<Boolean> = statsAndBackupPrefs.autoBackupEnabled
+  val lastBackupError: StateFlow<String?> = statsAndBackupPrefs.lastBackupError
+
+  var onBackupDataChanged: (() -> Unit)? = null
+
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    statsAndBackupPrefs.setAutoBackupEnabled(enabled)
+    if (enabled) {
+      onBackupDataChanged?.invoke()
+    }
+  }
 
   fun observeSubscribedPodcasts(): Flow<List<PodcastEntity>> = dao.observePodcasts()
 
@@ -84,20 +95,24 @@ class PodcastRepository(
     val current = dao.getQueueEpisodeIds()
     val updated = QueueOrderer.playNext(current, episodeId, currentlyPlayingEpisodeId)
     dao.replaceQueue(updated)
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun removeFromQueue(episodeId: String) {
     val current = dao.getQueueEpisodeIds()
     dao.replaceQueue(QueueOrderer.remove(current, episodeId))
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) {
     val current = dao.getQueueEpisodeIds()
     dao.replaceQueue(QueueOrderer.move(current, fromIndex, toIndex))
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun clearQueue() {
     dao.clearQueue()
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun searchPodcasts(query: String): Result<List<PodcastSearchResult>> =
@@ -112,6 +127,7 @@ class PodcastRepository(
   suspend fun subscribeByFeedUrl(
     feedUrl: String,
     fallbackArtworkUrl: String = "",
+    triggerAutoBackupIfNew: Boolean = true,
   ): Result<RefreshPodcastResult> {
     val normalized = feedUrl.trim()
     val parsedResult = rssFeedParser.fetchAndParse(normalized)
@@ -203,6 +219,10 @@ class PodcastRepository(
 
       val prunedCount = downloadManager.enforceRetentionPolicy(podcastEntity)
 
+      if (existingPodcast == null && triggerAutoBackupIfNew) {
+        onBackupDataChanged?.invoke()
+      }
+
       RefreshPodcastResult(
         podcast = podcastEntity,
         totalEpisodes = mergedEpisodes.size,
@@ -243,6 +263,7 @@ class PodcastRepository(
     }
     downloadManager.deleteAllForPodcast(feedUrl)
     dao.deletePodcast(feedUrl)
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun exportBackupJson(): String =
@@ -276,7 +297,7 @@ class PodcastRepository(
         // Fetch RSS episodes for every restored podcast so the library is populated right away
         var feedsRefreshed = 0
         for (podDto in backup.podcasts) {
-          if (subscribeByFeedUrl(podDto.feedUrl, podDto.artworkUrl).isSuccess) {
+          if (subscribeByFeedUrl(podDto.feedUrl, podDto.artworkUrl, triggerAutoBackupIfNew = false).isSuccess) {
             feedsRefreshed++
           }
         }
@@ -324,6 +345,7 @@ class PodcastRepository(
     for (podcast in podcasts) {
       totalPruned += downloadManager.enforceRetentionPolicy(podcast, protectedEpisodeId)
     }
+    onBackupDataChanged?.invoke()
     return totalPruned
   }
 
@@ -381,6 +403,7 @@ class PodcastRepository(
     )
 
     val updatedPodcast = dao.getPodcast(feedUrl) ?: return 0
+    onBackupDataChanged?.invoke()
     return downloadManager.enforceRetentionPolicy(
       podcast = updatedPodcast,
       protectedEpisodeId = protectedEpisodeId,
@@ -419,5 +442,6 @@ class PodcastRepository(
     val episode = dao.getEpisode(episodeId) ?: return
     val pos = if (played) episode.durationSeconds * 1000L else 0L
     dao.updatePlaybackProgress(episodeId = episodeId, positionMs = pos, isPlayed = played)
+    onBackupDataChanged?.invoke()
   }
 }

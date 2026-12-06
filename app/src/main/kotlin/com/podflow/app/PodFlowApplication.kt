@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.podflow.app.data.PodcastRepository
+import com.podflow.app.data.backup.CloudAutoBackupManager
 import com.podflow.app.data.local.PodFlowDatabase
 import com.podflow.app.data.model.GlobalSettingsStore
 import com.podflow.app.data.model.StatsAndBackupPrefs
@@ -30,7 +31,17 @@ class AppContainer(application: Application) {
       globalSettingsStore = globalSettingsStore,
       statsAndBackupPrefs = statsAndBackupPrefs,
     )
+  val cloudAutoBackupManager =
+    CloudAutoBackupManager(
+      context = application,
+      prefs = statsAndBackupPrefs,
+      exportJsonProvider = { repository.exportBackupJson() },
+    )
   val playbackController = PlaybackController(application, podcastDao)
+
+  init {
+    repository.onBackupDataChanged = { cloudAutoBackupManager.scheduleSync() }
+  }
 }
 
 class PodFlowApplication : Application(), ImageLoaderFactory {

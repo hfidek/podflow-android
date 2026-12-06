@@ -58,7 +58,9 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   val globalSettings by viewModel.globalSettings.collectAsStateWithLifecycle()
   val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
   val linkedBackupUri by viewModel.linkedBackupUri.collectAsStateWithLifecycle()
+  val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
   val lastBackupTimeMs by viewModel.lastBackupTimeMs.collectAsStateWithLifecycle()
+  val lastBackupError by viewModel.lastBackupError.collectAsStateWithLifecycle()
   val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
   val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -198,7 +200,9 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               globalSettings = globalSettings,
               listeningStats = listeningStats,
               linkedBackupUri = linkedBackupUri,
+              autoBackupEnabled = autoBackupEnabled,
               lastBackupTimeMs = lastBackupTimeMs,
+              lastBackupError = lastBackupError,
               isBackupBusy = isBackupBusy,
               playbackState = playbackState,
               isRefreshing = isRefreshing,
@@ -206,11 +210,12 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               onSaveGlobalSettings = { updated, downloadNow ->
                 viewModel.saveGlobalSettings(updated, downloadNow)
               },
+              onAutoBackupEnabledChange = { viewModel.setAutoBackupEnabled(it) },
               onExportBackup = { uriString, writeText ->
                 viewModel.exportBackupToWriter(uriString, writeText)
               },
-              onRestoreBackup = { readText ->
-                viewModel.restoreBackupFromReader(readText)
+              onRestoreBackup = { uriString, readText ->
+                viewModel.restoreBackupFromReader(uriString, readText)
               },
               onPodcastClick = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
               onGoToDiscover = { currentTab = PodFlowTab.DISCOVER },

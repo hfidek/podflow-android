@@ -79,14 +79,17 @@ fun LibraryScreen(
   globalSettings: GlobalPodcastSettings,
   listeningStats: GlobalListeningStats,
   linkedBackupUri: String?,
+  autoBackupEnabled: Boolean,
   lastBackupTimeMs: Long,
+  lastBackupError: String?,
   isBackupBusy: Boolean,
   playbackState: PlaybackUiState,
   isRefreshing: Boolean,
   onRefreshAll: () -> Unit,
   onSaveGlobalSettings: (GlobalPodcastSettings, Boolean) -> Unit,
+  onAutoBackupEnabledChange: (Boolean) -> Unit,
   onExportBackup: (uriString: String, writeText: suspend (String) -> Unit) -> Unit,
-  onRestoreBackup: (readText: suspend () -> String) -> Unit,
+  onRestoreBackup: (uriString: String, readText: suspend () -> String) -> Unit,
   onPodcastClick: (String) -> Unit,
   onGoToDiscover: () -> Unit,
   onPlayEpisode: (EpisodeEntity, String) -> Unit,
@@ -136,7 +139,13 @@ fun LibraryScreen(
       contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
       if (uri != null) {
-        onRestoreBackup {
+        runCatching {
+          context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+          )
+        }
+        onRestoreBackup(uri.toString()) {
           withContext(Dispatchers.IO) {
             val stream =
               context.contentResolver.openInputStream(uri)
@@ -255,13 +264,16 @@ fun LibraryScreen(
       totalPodcastCount = podcasts.size,
       customOverrideCount = podcasts.count { it.useCustomSettings },
       hasLinkedBackup = !linkedBackupUri.isNullOrBlank(),
+      autoBackupEnabled = autoBackupEnabled,
       lastBackupTimeMs = lastBackupTimeMs,
+      lastBackupError = lastBackupError,
       isBackupBusy = isBackupBusy,
       onDismiss = { showGlobalSettingsSheet = false },
       onSave = { updated, downloadNow ->
         showGlobalSettingsSheet = false
         onSaveGlobalSettings(updated, downloadNow)
       },
+      onAutoBackupEnabledChange = onAutoBackupEnabledChange,
       onOpenStats = {
         showGlobalSettingsSheet = false
         showStatsSheet = true

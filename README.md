@@ -25,6 +25,7 @@ A native Android podcast player built with **Kotlin**, **Jetpack Compose**, **Me
 - `v3.0` — Persistent Up Next queue with automatic resume on episode switch, slide-right Play Next gesture, Queue tab, Now Playing Up Next preview, and Room v2→v3 database migration.
 - `v3.1` — Discover starter cover art + clickable podcast description preview sheet, pull-down-to-refresh gestures, Room `@Upsert` fix preventing refresh re-downloads/cascade wipes, and 50% drag-and-release Play Next gesture with haptic feedback.
 - `v4.0` — Multi-size resizable Home Screen Widgets (`Compact`, `Medium`, `Large`) with artwork & playback controls, Global Settings menu with per-podcast override precedence (Room v3→v4), Listening Statistics (Room v4→v5), Google Drive / Cloud JSON Backup & Restore + Auto Backup rules, and edge-to-edge top bar inset fix.
+- `v4.1` — Automatic debounced Cloud Backup sync (`CloudAutoBackupManager`) that updates the linked Google Drive backup file automatically on subscribe/unsubscribe, global or per-podcast settings changes, queue edits, and playback pauses/completions, with an **Auto-sync backup on changes** toggle and auto-linking on restore.
 
 ## Tech Stack
 - Kotlin & Jetpack Compose (Material 3)

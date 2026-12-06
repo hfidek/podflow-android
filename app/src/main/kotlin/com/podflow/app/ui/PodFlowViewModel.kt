@@ -64,6 +64,8 @@ class PodFlowViewModel(
   val globalSettings: StateFlow<GlobalPodcastSettings> = repository.globalSettings
   val linkedBackupUri: StateFlow<String?> = repository.linkedBackupUri
   val lastBackupTimeMs: StateFlow<Long> = repository.lastBackupTimeMs
+  val autoBackupEnabled: StateFlow<Boolean> = repository.autoBackupEnabled
+  val lastBackupError: StateFlow<String?> = repository.lastBackupError
 
   val listeningStats: StateFlow<GlobalListeningStats> =
     repository
@@ -492,7 +494,12 @@ class PodFlowViewModel(
     }
   }
 
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    repository.setAutoBackupEnabled(enabled)
+  }
+
   fun restoreBackupFromReader(
+    uriString: String? = null,
     readText: suspend () -> String,
   ) {
     if (_isBackupBusy.value) return
@@ -503,6 +510,9 @@ class PodFlowViewModel(
         repository.restoreFromBackupJson(raw).getOrThrow()
       }
         .onSuccess { summary ->
+          if (!uriString.isNullOrBlank()) {
+            repository.recordLinkedBackupUri(uriString)
+          }
           val msg =
             "Restored ${summary.podcastsRestored} podcast${if (summary.podcastsRestored == 1) "" else "s"}" +
               (if (summary.customOverridesRestored > 0) " (${summary.customOverridesRestored} custom)" else "") +

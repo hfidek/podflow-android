@@ -91,7 +91,26 @@ class StatsAndBackupPrefs(context: Context) {
   private val _lastBackupTimeMs = MutableStateFlow(prefs.getLong(KEY_LAST_BACKUP_MS, 0L))
   val lastBackupTimeMs: StateFlow<Long> = _lastBackupTimeMs.asStateFlow()
 
+  private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true))
+  val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+
+  private val _lastBackupError = MutableStateFlow<String?>(null)
+  val lastBackupError: StateFlow<String?> = _lastBackupError.asStateFlow()
+
   fun currentArchived(): ArchivedStats = _archivedStats.value
+
+  fun currentLinkedBackupUri(): String? = _linkedBackupUri.value
+
+  fun isAutoBackupEnabled(): Boolean = _autoBackupEnabled.value
+
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_AUTO_BACKUP_ENABLED, enabled).apply()
+    _autoBackupEnabled.value = enabled
+  }
+
+  fun setLastBackupError(error: String?) {
+    _lastBackupError.value = error
+  }
 
   fun addToArchived(listeningMs: Long, skipSavedMs: Long, speedSavedMs: Long) {
     val cur = _archivedStats.value
@@ -122,6 +141,7 @@ class StatsAndBackupPrefs(context: Context) {
       .apply()
     _linkedBackupUri.value = uriString
     _lastBackupTimeMs.value = timestampMs
+    _lastBackupError.value = null
   }
 
   private fun readArchived(): ArchivedStats =
@@ -138,5 +158,6 @@ class StatsAndBackupPrefs(context: Context) {
     private const val KEY_ARCHIVED_SPEED = "archived_speed_ms"
     private const val KEY_BACKUP_URI = "linked_backup_uri"
     private const val KEY_LAST_BACKUP_MS = "last_backup_ms"
+    private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
   }
 }

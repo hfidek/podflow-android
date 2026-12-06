@@ -400,10 +400,13 @@ fun GlobalSettingsBottomSheet(
   totalPodcastCount: Int,
   customOverrideCount: Int,
   hasLinkedBackup: Boolean,
+  autoBackupEnabled: Boolean,
   lastBackupTimeMs: Long,
+  lastBackupError: String?,
   isBackupBusy: Boolean,
   onDismiss: () -> Unit,
   onSave: (settings: GlobalPodcastSettings, downloadMatchingNow: Boolean) -> Unit,
+  onAutoBackupEnabledChange: (Boolean) -> Unit,
   onOpenStats: () -> Unit,
   onBackupToCloudNewFile: () -> Unit,
   onQuickSyncLinkedBackup: () -> Unit,
@@ -587,6 +590,42 @@ fun GlobalSettingsBottomSheet(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.secondary,
               fontWeight = FontWeight.Medium,
+            )
+          }
+
+          if (!lastBackupError.isNullOrBlank()) {
+            Text(
+              text = lastBackupError,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.error,
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Text(
+                text = "Auto-sync backup on changes",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text =
+                  if (hasLinkedBackup) {
+                    "Automatically updates your linked Drive file when you subscribe, change settings, or pause playback"
+                  } else {
+                    "Save a Drive backup once to enable automatic syncing on every change"
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = autoBackupEnabled,
+              onCheckedChange = onAutoBackupEnabledChange,
             )
           }
 

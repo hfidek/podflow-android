@@ -13,6 +13,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.podflow.app.MainActivity
+import com.podflow.app.PodFlowApplication
+import com.podflow.app.data.backup.CloudAutoBackupManager
 import com.podflow.app.data.local.PodFlowDatabase
 import com.podflow.app.data.model.ListeningStatsAggregator
 import com.podflow.app.data.model.QueueOrderer
@@ -317,6 +319,10 @@ class PodcastPlaybackService : MediaSessionService() {
         positionMs = if (reachedEnd) durationMs else positionMs,
         isPlayed = reachedEnd,
       )
+      (application as? PodFlowApplication)
+        ?.container
+        ?.cloudAutoBackupManager
+        ?.scheduleSync(CloudAutoBackupManager.PLAYBACK_DEBOUNCE_MS)
     }
   }
 
