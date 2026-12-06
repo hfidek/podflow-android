@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.ui.components.MiniPlayerBar
@@ -76,6 +80,27 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   }
 
   val snackbarHostState = remember { SnackbarHostState() }
+  val lifecycleOwner = LocalLifecycleOwner.current
+
+  // Pause the 500ms UI progress ticker whenever PodFlow leaves the foreground to save battery
+  DisposableEffect(lifecycleOwner, viewModel.playbackController) {
+    val observer =
+      LifecycleEventObserver { _, event ->
+        when (event) {
+          Lifecycle.Event.ON_START -> viewModel.playbackController.setForegroundActive(true)
+          Lifecycle.Event.ON_STOP -> viewModel.playbackController.setForegroundActive(false)
+          else -> Unit
+        }
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      viewModel.playbackController.setForegroundActive(true)
+    }
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      viewModel.playbackController.setForegroundActive(false)
+    }
+  }
 
   LaunchedEffect(Unit) {
     viewModel.messages.collect { message ->
@@ -93,6 +118,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
         if (playbackState.currentEpisode != null) {
           MiniPlayerBar(
             state = playbackState,
+            positionFlow = viewModel.playbackPosition,
             onExpandClick = { showNowPlayingSheet = true },
             onPlayPauseClick = { viewModel.playbackController.togglePlayPause() },
             onSkipForwardClick = { viewModel.playbackController.skipForward() },
@@ -228,6 +254,9 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
             )
           }
           PodFlowTab.DISCOVER -> {
+            LaunchedEffect(Unit) {
+              viewModel.ensureFeaturedLoaded()
+            }
             DiscoverScreen(
               state = discoverState,
               subscribedFeedUrls = subscribedFeedUrls,
@@ -252,6 +281,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
           PodFlowTab.QUEUE -> {
             QueueScreen(
               playbackState = playbackState,
+              positionFlow = viewModel.playbackPosition,
               queueItems = queueItems,
               onPlayPauseCurrent = { viewModel.playbackController.togglePlayPause() },
               onSkipToNext = { viewModel.skipToNextInQueue() },
@@ -265,6 +295,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
           PodFlowTab.DOWNLOADS -> {
             DownloadsScreen(
               downloads = downloads,
+              globalSettings = globalSettings,
               playbackState = playbackState,
               onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
               onPlayNextEpisode = { ep -> viewModel.playNext(ep) },
@@ -282,6 +313,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   if (showNowPlayingSheet && playbackState.currentEpisode != null) {
     NowPlayingSheet(
       state = playbackState,
+      positionFlow = viewModel.playbackPosition,
       upNextItems = queueItems,
       onDismiss = { showNowPlayingSheet = false },
       onPlayPauseClick = { viewModel.playbackController.togglePlayPause() },

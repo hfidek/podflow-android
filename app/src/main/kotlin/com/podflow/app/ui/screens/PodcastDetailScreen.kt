@@ -238,6 +238,7 @@ fun PodcastDetailScreen(
             EpisodeRow(
               episode = episode,
               podcast = podcast,
+              globalSettings = globalSettings,
               isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
               isCurrentEpisode = isCurrent,
               showPodcastName = false,

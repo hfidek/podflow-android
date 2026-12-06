@@ -112,6 +112,34 @@ interface PodcastDao {
 
   @Transaction
   @Query("SELECT * FROM episodes ORDER BY publishedAt DESC LIMIT :limit")
+  suspend fun getRecentEpisodes(limit: Int = 60): List<EpisodeWithPodcast>
+
+  @Transaction
+  @Query(
+    """
+    SELECT * FROM episodes
+    WHERE downloadStatus = 'DOWNLOADED'
+    ORDER BY publishedAt DESC
+    """
+  )
+  suspend fun getDownloadedEpisodes(): List<EpisodeWithPodcast>
+
+  @Transaction
+  @Query(
+    """
+    SELECT episodes.* FROM episodes
+    INNER JOIN podcasts ON episodes.podcastFeedUrl = podcasts.feedUrl
+    WHERE episodes.title LIKE '%' || :query || '%'
+       OR podcasts.title LIKE '%' || :query || '%'
+       OR podcasts.author LIKE '%' || :query || '%'
+    ORDER BY episodes.publishedAt DESC
+    LIMIT :limit
+    """
+  )
+  suspend fun searchLocalEpisodes(query: String, limit: Int = 30): List<EpisodeWithPodcast>
+
+  @Transaction
+  @Query("SELECT * FROM episodes ORDER BY publishedAt DESC LIMIT :limit")
   fun observeRecentEpisodes(limit: Int = 60): Flow<List<EpisodeWithPodcast>>
 
   @Upsert
@@ -165,6 +193,10 @@ interface PodcastDao {
   @Transaction
   @Query("SELECT * FROM queue_items ORDER BY position ASC")
   fun observeQueue(): Flow<List<QueueItemWithEpisode>>
+
+  @Transaction
+  @Query("SELECT * FROM queue_items ORDER BY position ASC")
+  suspend fun getQueueItems(): List<QueueItemWithEpisode>
 
   @Query("SELECT episodeId FROM queue_items ORDER BY position ASC")
   suspend fun getQueueEpisodeIds(): List<String>

@@ -26,6 +26,7 @@ class CloudAutoBackupManager(
   private val writeMutex = Mutex()
   private var pendingJob: Job? = null
 
+  @Synchronized
   fun scheduleSync(debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
     if (!prefs.isAutoBackupEnabled()) return
     val uriString = prefs.currentLinkedBackupUri()?.takeIf { it.isNotBlank() } ?: return

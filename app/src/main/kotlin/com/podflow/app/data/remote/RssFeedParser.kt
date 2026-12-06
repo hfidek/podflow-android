@@ -2,7 +2,7 @@ package com.podflow.app.data.remote
 
 import com.podflow.app.data.model.ParsedEpisode
 import com.podflow.app.data.model.ParsedPodcastFeed
-import java.io.ByteArrayInputStream
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -33,8 +33,10 @@ class RssFeedParser(
           if (!response.isSuccessful) {
             throw IOException("Failed to fetch RSS feed (HTTP ${response.code})")
           }
-          val bytes = response.body?.bytes() ?: throw IOException("Empty RSS response")
-          parse(normalizedUrl, ByteArrayInputStream(bytes))
+          val body = response.body ?: throw IOException("Empty RSS response")
+          BufferedInputStream(body.byteStream(), 16 * 1024).use { stream ->
+            parse(normalizedUrl, stream)
+          }
         }
       }
     }
@@ -43,6 +45,9 @@ class RssFeedParser(
     val factory =
       SAXParserFactory.newInstance().apply {
         isNamespaceAware = true
+        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
       }
     val handler = RssSaxHandler(feedUrl)
     factory.newSAXParser().parse(inputStream, handler)
@@ -191,6 +196,20 @@ class RssFeedParser(
   }
 
   companion object {
+    private val PUB_DATE_FORMATTERS: List<DateTimeFormatter> =
+      listOf(
+        DateTimeFormatter.RFC_1123_DATE_TIME,
+        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US),
+        DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm:ss Z", Locale.US),
+        DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss z", Locale.US),
+        DateTimeFormatter.ISO_OFFSET_DATE_TIME,
+      )
+
+    private val REGEX_BR = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val REGEX_CLOSE_P = Regex("</p>", RegexOption.IGNORE_CASE)
+    private val REGEX_HTML_TAG = Regex("<[^>]*>")
+    private val REGEX_MULTI_NEWLINE = Regex("\\n{3,}")
+
     fun parseDurationSeconds(raw: String?): Long {
       val value = raw?.trim().orEmpty()
       if (value.isEmpty()) return 0L
@@ -207,15 +226,7 @@ class RssFeedParser(
     fun parsePubDate(raw: String?): Long {
       val value = raw?.trim().orEmpty()
       if (value.isEmpty()) return 0L
-      val formatters =
-        listOf(
-          DateTimeFormatter.RFC_1123_DATE_TIME,
-          DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US),
-          DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm:ss Z", Locale.US),
-          DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss z", Locale.US),
-          DateTimeFormatter.ISO_OFFSET_DATE_TIME,
-        )
-      for (formatter in formatters) {
+      for (formatter in PUB_DATE_FORMATTERS) {
         val parsed = runCatching { ZonedDateTime.parse(value, formatter).toInstant().toEpochMilli() }.getOrNull()
         if (parsed != null) return parsed
       }
@@ -225,16 +236,16 @@ class RssFeedParser(
     fun stripHtml(html: String): String {
       if (html.isBlank()) return ""
       return html
-        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n\n")
-        .replace(Regex("<[^>]*>"), "")
+        .replace(REGEX_BR, "\n")
+        .replace(REGEX_CLOSE_P, "\n\n")
+        .replace(REGEX_HTML_TAG, "")
         .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
         .replace("&nbsp;", " ")
-        .replace(Regex("\\n{3,}"), "\n\n")
+        .replace(REGEX_MULTI_NEWLINE, "\n\n")
         .trim()
     }
 

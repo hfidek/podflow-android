@@ -80,16 +80,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.GlobalPodcastSettings
+import com.podflow.app.data.model.PodcastSettingsResolver
 import com.podflow.app.player.PlaybackController
+import com.podflow.app.player.PlaybackPositionState
 import com.podflow.app.player.PlaybackUiState
 import com.podflow.app.ui.Formatters
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -115,27 +120,22 @@ fun PodcastArtwork(
     contentAlignment = Alignment.Center,
   ) {
     if (imageUrl.isNotBlank()) {
-      SubcomposeAsyncImage(
+      var showFallbackIcon by remember(imageUrl) { mutableStateOf(true) }
+      if (showFallbackIcon) {
+        Icon(
+          imageVector = Icons.Default.Podcasts,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
+          modifier = Modifier.size(28.dp),
+        )
+      }
+      AsyncImage(
         model = imageUrl,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
-        error = {
-          Icon(
-            imageVector = Icons.Default.Podcasts,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-            modifier = Modifier.size(32.dp),
-          )
-        },
-        loading = {
-          Icon(
-            imageVector = Icons.Default.Podcasts,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.5f),
-            modifier = Modifier.size(28.dp),
-          )
-        },
+        onSuccess = { showFallbackIcon = false },
+        onError = { showFallbackIcon = true },
       )
     } else {
       Icon(
@@ -152,6 +152,7 @@ fun PodcastArtwork(
 fun EpisodeRow(
   episode: EpisodeEntity,
   podcast: PodcastEntity,
+  globalSettings: GlobalPodcastSettings? = null,
   isCurrentlyPlaying: Boolean,
   isCurrentEpisode: Boolean,
   showPodcastName: Boolean = false,
@@ -269,6 +270,7 @@ fun EpisodeRow(
         EpisodeRowContent(
           episode = episode,
           podcast = podcast,
+          globalSettings = globalSettings,
           isCurrentlyPlaying = isCurrentlyPlaying,
           isCurrentEpisode = isCurrentEpisode,
           showPodcastName = showPodcastName,
@@ -285,6 +287,7 @@ fun EpisodeRow(
     EpisodeRowContent(
       episode = episode,
       podcast = podcast,
+      globalSettings = globalSettings,
       isCurrentlyPlaying = isCurrentlyPlaying,
       isCurrentEpisode = isCurrentEpisode,
       showPodcastName = showPodcastName,
@@ -303,6 +306,7 @@ fun EpisodeRow(
 private fun EpisodeRowContent(
   episode: EpisodeEntity,
   podcast: PodcastEntity,
+  globalSettings: GlobalPodcastSettings?,
   isCurrentlyPlaying: Boolean,
   isCurrentEpisode: Boolean,
   showPodcastName: Boolean,
@@ -316,11 +320,20 @@ private fun EpisodeRowContent(
 ) {
   var expanded by remember(episode.id) { mutableStateOf(false) }
   val filterEligibility =
-    DownloadFilterPolicy.evaluate(
-      episodeDurationSeconds = episode.durationSeconds,
-      filterEnabled = podcast.downloadFilterEnabled,
-      minDurationMinutes = podcast.minDownloadDurationMinutes,
-    )
+    if (globalSettings != null) {
+      val effective = PodcastSettingsResolver.resolve(podcast, globalSettings)
+      DownloadFilterPolicy.evaluate(
+        episodeDurationSeconds = episode.durationSeconds,
+        filterEnabled = effective.downloadFilterEnabled,
+        minDurationMinutes = effective.minDownloadDurationMinutes,
+      )
+    } else {
+      DownloadFilterPolicy.evaluate(
+        episodeDurationSeconds = episode.durationSeconds,
+        filterEnabled = podcast.downloadFilterEnabled,
+        minDurationMinutes = podcast.minDownloadDurationMinutes,
+      )
+    }
   val durationMs = episode.durationSeconds * 1000L
   val progressFraction =
     if (durationMs > 0L && episode.playbackPositionMs > 0L) {
@@ -574,15 +587,17 @@ private fun EpisodeDownloadAction(
 @Composable
 fun MiniPlayerBar(
   state: PlaybackUiState,
+  positionFlow: StateFlow<PlaybackPositionState>,
   onExpandClick: () -> Unit,
   onPlayPauseClick: () -> Unit,
   onSkipForwardClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val episode = state.currentEpisode ?: return
+  val position by positionFlow.collectAsStateWithLifecycle()
   val progress =
-    if (state.durationMs > 0L) {
-      (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    if (position.durationMs > 0L) {
+      (position.positionMs.toFloat() / position.durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
       0f
     }
@@ -666,6 +681,7 @@ fun MiniPlayerBar(
 @Composable
 fun NowPlayingSheet(
   state: PlaybackUiState,
+  positionFlow: StateFlow<PlaybackPositionState>,
   upNextItems: List<QueueItemWithEpisode>,
   onDismiss: () -> Unit,
   onPlayPauseClick: () -> Unit,
@@ -677,12 +693,13 @@ fun NowPlayingSheet(
   onSpeedSelected: (Float) -> Unit,
 ) {
   val episode = state.currentEpisode ?: return
+  val position by positionFlow.collectAsStateWithLifecycle()
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var isDragging by remember { mutableStateOf(false) }
-  var dragPositionMs by remember { mutableFloatStateOf(state.positionMs.toFloat()) }
+  var dragPositionMs by remember { mutableFloatStateOf(position.positionMs.toFloat()) }
 
-  val displayPositionMs = if (isDragging) dragPositionMs.toLong() else state.positionMs
-  val safeDurationMs = state.durationMs.coerceAtLeast(1L)
+  val displayPositionMs = if (isDragging) dragPositionMs.toLong() else position.positionMs
+  val safeDurationMs = position.durationMs.coerceAtLeast(1L)
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -785,7 +802,7 @@ fun NowPlayingSheet(
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val remaining = (state.durationMs - displayPositionMs).coerceAtLeast(0L)
+        val remaining = (position.durationMs - displayPositionMs).coerceAtLeast(0L)
         Text(
           text = "-${Formatters.formatTimestampMs(remaining)}",
           style = MaterialTheme.typography.labelMedium,

@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 open class PodcastWidgetProvider : AppWidgetProvider() {
 
@@ -49,7 +50,10 @@ open class PodcastWidgetProvider : AppWidgetProvider() {
     val appContext = context.applicationContext
     widgetScope.launch {
       try {
-        handlePlaybackAction(appContext, action)
+        // Stay safely below Android's 10-second BroadcastReceiver ANR timeout
+        withTimeoutOrNull(7_000L) {
+          handlePlaybackAction(appContext, action)
+        }
       } finally {
         pendingResult.finish()
       }
@@ -133,15 +137,27 @@ open class PodcastWidgetProvider : AppWidgetProvider() {
         }
       }
 
-      // Immediately refresh widget UI with the latest state
-      val activeId = withContext(Dispatchers.Main) { controller.currentMediaItem?.mediaId }
-      val isPlayingNow = withContext(Dispatchers.Main) { controller.playWhenReady && controller.playbackState != Player.STATE_ENDED }
-      val posMs = withContext(Dispatchers.Main) { controller.currentPosition.coerceAtLeast(0L) }
-      val durMs = withContext(Dispatchers.Main) { controller.duration.takeIf { it > 0L } ?: 0L }
+      // Immediately refresh widget UI with the latest state (single main-thread hop)
+      val playerSnapshot =
+        withContext(Dispatchers.Main) {
+          val id = controller.currentMediaItem?.mediaId
+          if (id.isNullOrBlank()) {
+            null
+          } else {
+            PlayerSnapshot(
+              activeId = id,
+              isPlaying = controller.playWhenReady && controller.playbackState != Player.STATE_ENDED,
+              posMs = controller.currentPosition.coerceAtLeast(0L),
+              durMs = controller.duration.takeIf { it > 0L } ?: 0L,
+            )
+          }
+        }
 
-      if (!activeId.isNullOrBlank()) {
-        val withPodcast = withContext(Dispatchers.IO) { dao.getEpisodeWithPodcast(activeId) }
-        val hasUpNext = withContext(Dispatchers.IO) { dao.getQueueEpisodeIds().isNotEmpty() }
+      if (playerSnapshot != null) {
+        val (withPodcast, hasUpNext) =
+          withContext(Dispatchers.IO) {
+            dao.getEpisodeWithPodcast(playerSnapshot.activeId) to dao.getQueueEpisodeIds().isNotEmpty()
+          }
         if (withPodcast != null) {
           val snapshot =
             WidgetPlaybackSnapshot(
@@ -149,9 +165,9 @@ open class PodcastWidgetProvider : AppWidgetProvider() {
               episodeTitle = withPodcast.episode.title,
               podcastTitle = withPodcast.podcast.title,
               artworkUrl = withPodcast.episode.artworkUrl.ifBlank { withPodcast.podcast.artworkUrl },
-              isPlaying = isPlayingNow,
-              positionMs = posMs,
-              durationMs = durMs.takeIf { it > 0L } ?: (withPodcast.episode.durationSeconds * 1000L),
+              isPlaying = playerSnapshot.isPlaying,
+              positionMs = playerSnapshot.posMs,
+              durationMs = playerSnapshot.durMs.takeIf { it > 0L } ?: (withPodcast.episode.durationSeconds * 1000L),
               hasUpNext = hasUpNext,
             )
           PodcastWidgetState.save(context, snapshot)
@@ -164,6 +180,13 @@ open class PodcastWidgetProvider : AppWidgetProvider() {
       }
     }
   }
+
+  private data class PlayerSnapshot(
+    val activeId: String,
+    val isPlaying: Boolean,
+    val posMs: Long,
+    val durMs: Long,
+  )
 
   companion object {
     const val ACTION_PLAY_PAUSE = "com.podflow.app.widget.ACTION_PLAY_PAUSE"

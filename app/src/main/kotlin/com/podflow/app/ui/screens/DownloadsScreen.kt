@@ -33,6 +33,7 @@ import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.GlobalPodcastSettings
 import com.podflow.app.player.PlaybackUiState
 import com.podflow.app.ui.Formatters
 import com.podflow.app.ui.components.EpisodeRow
@@ -41,6 +42,7 @@ import com.podflow.app.ui.components.EpisodeRow
 @Composable
 fun DownloadsScreen(
   downloads: List<EpisodeWithPodcast>,
+  globalSettings: GlobalPodcastSettings,
   playbackState: PlaybackUiState,
   onPlayEpisode: (EpisodeEntity, String) -> Unit,
   onPlayNextEpisode: (EpisodeEntity) -> Unit,
@@ -136,6 +138,7 @@ fun DownloadsScreen(
           EpisodeRow(
             episode = item.episode,
             podcast = item.podcast,
+            globalSettings = globalSettings,
             isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
             isCurrentEpisode = isCurrent,
             showPodcastName = true,

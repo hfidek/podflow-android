@@ -33,22 +33,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
+import com.podflow.app.player.PlaybackPositionState
 import com.podflow.app.player.PlaybackUiState
 import com.podflow.app.ui.Formatters
 import com.podflow.app.ui.components.PodcastArtwork
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueScreen(
   playbackState: PlaybackUiState,
+  positionFlow: StateFlow<PlaybackPositionState>,
   queueItems: List<QueueItemWithEpisode>,
   onPlayPauseCurrent: () -> Unit,
   onSkipToNext: () -> Unit,
@@ -147,9 +152,10 @@ fun QueueScreen(
                   maxLines = 2,
                   overflow = TextOverflow.Ellipsis,
                 )
+                val position by positionFlow.collectAsStateWithLifecycle()
                 Text(
                   text =
-                    "${playbackState.currentPodcastTitle} • ${Formatters.formatTimestampMs(playbackState.positionMs)}",
+                    "${playbackState.currentPodcastTitle} • ${Formatters.formatTimestampMs(position.positionMs)}",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,

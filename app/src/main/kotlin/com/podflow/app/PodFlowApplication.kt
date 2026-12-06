@@ -3,6 +3,8 @@ package com.podflow.app
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.podflow.app.data.PodcastRepository
 import com.podflow.app.data.backup.CloudAutoBackupManager
 import com.podflow.app.data.local.PodFlowDatabase
@@ -13,6 +15,7 @@ import com.podflow.app.data.remote.NetworkClient
 import com.podflow.app.data.remote.RssFeedParser
 import com.podflow.app.download.EpisodeDownloadManager
 import com.podflow.app.player.PlaybackController
+import java.io.File
 
 class AppContainer(application: Application) {
   val database: PodFlowDatabase = PodFlowDatabase.getInstance(application)
@@ -50,12 +53,25 @@ class PodFlowApplication : Application(), ImageLoaderFactory {
 
   override fun onCreate() {
     super.onCreate()
+    NetworkClient.initialize(this)
     container = AppContainer(this)
   }
 
   override fun newImageLoader(): ImageLoader =
     ImageLoader.Builder(this)
       .okHttpClient { NetworkClient.okHttpClient }
+      .memoryCache {
+        MemoryCache.Builder(this)
+          .maxSizePercent(0.20)
+          .build()
+      }
+      .diskCache {
+        DiskCache.Builder()
+          .directory(File(cacheDir, "image_cache"))
+          .maxSizeBytes(50L * 1024L * 1024L)
+          .build()
+      }
+      .respectCacheHeaders(false)
       .crossfade(true)
       .build()
 }

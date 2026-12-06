@@ -13,6 +13,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import android.os.PowerManager
+import android.util.LruCache
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -23,10 +25,13 @@ import com.podflow.app.ui.Formatters
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -84,11 +89,20 @@ object PodcastWidgetState {
 
 object PodcastWidgetUpdater {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val updateMutex = Mutex()
+  private val pendingSnapshot = AtomicReference<WidgetPlaybackSnapshot?>(null)
+  private val memoryArtworkCache = LruCache<String, Bitmap>(8)
+
   private const val ARTWORK_SIZE_PX = 256
   private const val ARTWORK_CORNER_RADIUS_PX = 32f
   private const val ARTWORK_CACHE_DIR = "widget_artwork"
+  private const val MAX_DISK_CACHE_FILES = 30
 
-  fun updateAllWidgetsAsync(context: Context, snapshot: WidgetPlaybackSnapshot? = null) {
+  fun updateAllWidgetsAsync(
+    context: Context,
+    snapshot: WidgetPlaybackSnapshot? = null,
+    skipIfScreenOff: Boolean = false,
+  ) {
     val appContext = context.applicationContext
     val state =
       if (snapshot != null) {
@@ -98,9 +112,27 @@ object PodcastWidgetUpdater {
         PodcastWidgetState.load(appContext)
       }
 
-    scope.launch {
-      updateAllWidgetsNow(appContext, state)
+    if (skipIfScreenOff && !isScreenInteractive(appContext)) {
+      return
     }
+
+    // Coalesce rapid updates so concurrent launches never overwrite newer state with stale state
+    val hadPending = pendingSnapshot.getAndSet(state) != null
+    if (hadPending) return
+
+    scope.launch {
+      updateMutex.withLock {
+        while (true) {
+          val next = pendingSnapshot.getAndSet(null) ?: break
+          updateAllWidgetsNow(appContext, next)
+        }
+      }
+    }
+  }
+
+  private fun isScreenInteractive(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return pm.isInteractive
   }
 
   suspend fun updateAllWidgetsNow(context: Context, snapshot: WidgetPlaybackSnapshot) {
@@ -135,11 +167,10 @@ object PodcastWidgetUpdater {
     snapshot: WidgetPlaybackSnapshot,
     artwork: Bitmap?,
   ): RemoteViews {
-    val compact = buildSingleLayout(context, R.layout.widget_podflow_compact, snapshot, artwork, includeExtraControls = false, includeProgress = false)
-    val medium = buildSingleLayout(context, R.layout.widget_podflow_medium, snapshot, artwork, includeExtraControls = true, includeProgress = false)
-    val large = buildSingleLayout(context, R.layout.widget_podflow_large, snapshot, artwork, includeExtraControls = true, includeProgress = true)
-
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val compact = buildSingleLayout(context, R.layout.widget_podflow_compact, snapshot, artwork, includeExtraControls = false, includeProgress = false)
+      val medium = buildSingleLayout(context, R.layout.widget_podflow_medium, snapshot, artwork, includeExtraControls = true, includeProgress = false)
+      val large = buildSingleLayout(context, R.layout.widget_podflow_large, snapshot, artwork, includeExtraControls = true, includeProgress = true)
       RemoteViews(
         mapOf(
           SizeF(110f, 56f) to compact,
@@ -152,9 +183,12 @@ object PodcastWidgetUpdater {
       val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
       val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
       when {
-        minWidth >= 240 && minHeight >= 115 -> large
-        minWidth >= 220 -> medium
-        else -> compact
+        minWidth >= 240 && minHeight >= 115 ->
+          buildSingleLayout(context, R.layout.widget_podflow_large, snapshot, artwork, includeExtraControls = true, includeProgress = true)
+        minWidth >= 220 ->
+          buildSingleLayout(context, R.layout.widget_podflow_medium, snapshot, artwork, includeExtraControls = true, includeProgress = false)
+        else ->
+          buildSingleLayout(context, R.layout.widget_podflow_compact, snapshot, artwork, includeExtraControls = false, includeProgress = false)
       }
     }
   }
@@ -260,12 +294,18 @@ object PodcastWidgetUpdater {
   private suspend fun loadOrFetchRoundedArtwork(context: Context, url: String): Bitmap? =
     withContext(Dispatchers.IO) {
       runCatching {
-        val dir = File(context.cacheDir, ARTWORK_CACHE_DIR).apply { mkdirs() }
         val key = sha256Short(url)
+        memoryArtworkCache.get(key)?.takeIf { !it.isRecycled }?.let { return@runCatching it }
+
+        val dir = File(context.cacheDir, ARTWORK_CACHE_DIR).apply { mkdirs() }
         val cachedFile = File(dir, "$key.png")
 
         if (cachedFile.exists() && cachedFile.length() > 0L) {
-          BitmapFactory.decodeFile(cachedFile.absolutePath)?.let { return@runCatching it }
+          BitmapFactory.decodeFile(cachedFile.absolutePath)?.let { decoded ->
+            cachedFile.setLastModified(System.currentTimeMillis())
+            memoryArtworkCache.put(key, decoded)
+            return@runCatching decoded
+          }
         }
 
         val request = Request.Builder().url(url).get().build()
@@ -281,14 +321,26 @@ object PodcastWidgetUpdater {
           decoded.recycle()
         }
 
+        memoryArtworkCache.put(key, rounded)
+
         runCatching {
           FileOutputStream(cachedFile).use { out ->
             rounded.compress(Bitmap.CompressFormat.PNG, 95, out)
           }
+          trimDiskCache(dir)
         }
         rounded
       }.getOrNull()
     }
+
+  private fun trimDiskCache(dir: File) {
+    val files = dir.listFiles() ?: return
+    if (files.size <= MAX_DISK_CACHE_FILES) return
+    files
+      .sortedBy { it.lastModified() }
+      .take(files.size - MAX_DISK_CACHE_FILES)
+      .forEach { it.delete() }
+  }
 
   private fun decodeSampledBitmap(bytes: ByteArray, targetSize: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

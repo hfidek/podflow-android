@@ -27,18 +27,49 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+object PlaybackPrefs {
+  private const val PREFS_NAME = "podflow_playback_prefs"
+  private const val KEY_SPEED = "playback_speed"
+
+  fun loadSpeed(context: Context): Float =
+    context.applicationContext
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getFloat(KEY_SPEED, 1.0f)
+      .coerceIn(0.5f, 3.0f)
+
+  fun saveSpeed(context: Context, speed: Float) {
+    val clamped = speed.coerceIn(0.5f, 3.0f)
+    context.applicationContext
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putFloat(KEY_SPEED, clamped)
+      .apply()
+  }
+}
+
+/**
+ * Slow-changing playback state observed across the app without triggering 500ms recompositions.
+ */
 data class PlaybackUiState(
   val currentEpisode: EpisodeEntity? = null,
   val currentPodcastTitle: String = "",
   val isPlaying: Boolean = false,
   val isBuffering: Boolean = false,
-  val positionMs: Long = 0L,
-  val durationMs: Long = 0L,
   val playbackSpeed: Float = 1.0f,
   val isPlayingOffline: Boolean = false,
   val errorMessage: String? = null,
+)
+
+/**
+ * Fast-changing playback progress state observed only by components that render live seek/time bars.
+ */
+data class PlaybackPositionState(
+  val positionMs: Long = 0L,
+  val durationMs: Long = 0L,
 )
 
 class PlaybackController(
@@ -46,36 +77,43 @@ class PlaybackController(
   private val dao: PodcastDao,
 ) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-  private val _uiState = MutableStateFlow(PlaybackUiState())
+  private val commandMutex = Mutex()
+
+  private val _uiState = MutableStateFlow(PlaybackUiState(playbackSpeed = PlaybackPrefs.loadSpeed(context)))
   val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
+
+  private val _positionState = MutableStateFlow(PlaybackPositionState())
+  val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
   private var mediaController: MediaController? = null
   private var tickerJob: Job? = null
-  private var lastSavedAtMs: Long = 0L
+  private var isForegroundActive: Boolean = false
 
   private val playerListener =
     object : Player.Listener {
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         _uiState.update { it.copy(isPlaying = isPlaying, errorMessage = null) }
-        if (isPlaying) {
+        syncPositionFromController()
+        if (isPlaying && isForegroundActive) {
           startProgressTicker()
         } else {
           stopProgressTicker()
-          persistProgressNow()
         }
       }
 
       override fun onPlaybackStateChanged(playbackState: Int) {
         val controller = mediaController ?: return
-        val duration = controller.duration.takeIf { it > 0L } ?: _uiState.value.durationMs
-        _uiState.update {
+        val duration = controller.duration.takeIf { it > 0L } ?: _positionState.value.durationMs
+        _positionState.update {
           it.copy(
-            isBuffering = playbackState == Player.STATE_BUFFERING,
+            positionMs = controller.currentPosition.coerceAtLeast(0L),
             durationMs = duration,
           )
         }
-        if (playbackState == Player.STATE_ENDED) {
-          persistProgressNow(forcePlayed = true)
+        _uiState.update {
+          it.copy(
+            isBuffering = playbackState == Player.STATE_BUFFERING,
+          )
         }
       }
 
@@ -103,6 +141,22 @@ class PlaybackController(
       }
     }
 
+  /**
+   * Controls whether the 500ms UI progress ticker is allowed to run.
+   * Stopping it when PodFlow moves to the background eliminates unnecessary CPU wakeups.
+   */
+  fun setForegroundActive(active: Boolean) {
+    isForegroundActive = active
+    if (active) {
+      syncPositionFromController()
+      if (mediaController?.isPlaying == true) {
+        startProgressTicker()
+      }
+    } else {
+      stopProgressTicker()
+    }
+  }
+
   suspend fun ensureConnected(): MediaController {
     mediaController?.let { if (it.isConnected) return it }
     val token = SessionToken(context, ComponentName(context, PodcastPlaybackService::class.java))
@@ -113,22 +167,28 @@ class PlaybackController(
     val activeId = controller.currentMediaItem?.mediaId
     if (!activeId.isNullOrBlank()) {
       syncStateFromMediaId(controller, activeId)
+    } else {
+      _uiState.update { it.copy(playbackSpeed = controller.playbackParameters.speed) }
     }
     return controller
   }
 
   private suspend fun syncStateFromMediaId(controller: MediaController, episodeId: String) {
     val withPodcast = withContext(Dispatchers.IO) { dao.getEpisodeWithPodcast(episodeId) } ?: return
+    val durationMs =
+      controller.duration.takeIf { d -> d > 0L }
+        ?: (withPodcast.episode.durationSeconds * 1000L)
+    _positionState.value =
+      PlaybackPositionState(
+        positionMs = controller.currentPosition.coerceAtLeast(0L),
+        durationMs = durationMs,
+      )
     _uiState.update {
       it.copy(
         currentEpisode = withPodcast.episode,
         currentPodcastTitle = withPodcast.podcast.title,
         isPlaying = controller.isPlaying,
         isBuffering = controller.playbackState == Player.STATE_BUFFERING,
-        positionMs = controller.currentPosition.coerceAtLeast(0L),
-        durationMs =
-          controller.duration.takeIf { d -> d > 0L }
-            ?: (withPodcast.episode.durationSeconds * 1000L),
         playbackSpeed = controller.playbackParameters.speed,
         isPlayingOffline =
           withPodcast.episode.downloadStatus == DownloadStatus.DOWNLOADED &&
@@ -136,7 +196,9 @@ class PlaybackController(
         errorMessage = null,
       )
     }
-    if (controller.isPlaying) startProgressTicker()
+    if (controller.isPlaying && isForegroundActive) {
+      startProgressTicker()
+    }
   }
 
   /**
@@ -150,94 +212,109 @@ class PlaybackController(
     requeuePreviousIfUnfinished: Boolean = true,
   ) {
     scope.launch {
-      val controller =
-        runCatching { ensureConnected() }
-          .onFailure { err ->
-            _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "Could not connect to player") }
-          }
-          .getOrNull() ?: return@launch
-
-      // If tapping the currently loaded episode, toggle play/pause
-      if (controller.currentMediaItem?.mediaId == episode.id && controller.playbackState != Player.STATE_IDLE) {
-        if (controller.isPlaying) controller.pause() else controller.play()
-        return@launch
+      commandMutex.withLock {
+        playEpisodeLocked(episode, podcastTitle, requeuePreviousIfUnfinished)
       }
+    }
+  }
 
-      val previousId = controller.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
-      val previousPosMs = controller.currentPosition.coerceAtLeast(0L)
-      val previousDurMs =
-        controller.duration.takeIf { it > 0L }
-          ?: ((_uiState.value.currentEpisode?.durationSeconds ?: 0L) * 1000L)
-      val previousReachedEnd =
-        controller.playbackState == Player.STATE_ENDED ||
-          (previousDurMs > 0L && previousPosMs >= previousDurMs - 15_000L)
+  private suspend fun playEpisodeLocked(
+    episode: EpisodeEntity,
+    podcastTitle: String,
+    requeuePreviousIfUnfinished: Boolean,
+  ) {
+    val controller =
+      runCatching { ensureConnected() }
+        .onFailure { err ->
+          _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "Could not connect to player") }
+        }
+        .getOrNull() ?: return
 
-      // Persist previous episode position and update queue atomically before switching
-      val freshEpisode =
-        withContext(Dispatchers.IO) {
-          if (previousId != null) {
-            dao.updatePlaybackProgress(
-              episodeId = previousId,
-              positionMs = if (previousReachedEnd) previousDurMs else previousPosMs,
-              isPlayed = previousReachedEnd,
-            )
-          }
+    // If tapping the currently loaded episode, toggle play/pause
+    if (controller.currentMediaItem?.mediaId == episode.id && controller.playbackState != Player.STATE_IDLE) {
+      if (controller.isPlaying) controller.pause() else controller.play()
+      return
+    }
 
-          val currentQueue = dao.getQueueEpisodeIds()
-          val updatedQueue =
-            if (requeuePreviousIfUnfinished) {
-              QueueOrderer.onSwitchEpisode(
-                currentQueueIds = currentQueue,
-                previousEpisodeId = previousId,
-                newEpisodeId = episode.id,
-                previousPositionMs = previousPosMs,
-                previousDurationMs = previousDurMs,
-                previousIsPlayed = previousReachedEnd,
-              )
-            } else {
-              QueueOrderer.remove(currentQueue, episode.id)
-            }
-          dao.replaceQueue(updatedQueue)
-          dao.getEpisode(episode.id) ?: episode
+    val previousId = controller.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
+    val previousPosMs = controller.currentPosition.coerceAtLeast(0L)
+    val previousDurMs =
+      controller.duration.takeIf { it > 0L }
+        ?: ((_uiState.value.currentEpisode?.durationSeconds ?: 0L) * 1000L)
+    val previousReachedEnd =
+      controller.playbackState == Player.STATE_ENDED ||
+        (previousDurMs > 0L && previousPosMs >= previousDurMs - 15_000L)
+
+    // Persist previous episode position and update queue atomically before switching
+    val freshEpisode =
+      withContext(Dispatchers.IO) {
+        if (previousId != null) {
+          dao.updatePlaybackProgress(
+            episodeId = previousId,
+            positionMs = if (previousReachedEnd) previousDurMs else previousPosMs,
+            isPlayed = previousReachedEnd,
+          )
         }
 
-      val prepared = EpisodeMediaFactory.build(freshEpisode, podcastTitle)
-
-      _uiState.update {
-        it.copy(
-          currentEpisode = freshEpisode,
-          currentPodcastTitle = podcastTitle,
-          isBuffering = true,
-          positionMs = prepared.startPositionMs,
-          durationMs = freshEpisode.durationSeconds * 1000L,
-          isPlayingOffline = prepared.isOffline,
-          errorMessage = null,
-        )
+        val currentQueue = dao.getQueueEpisodeIds()
+        val updatedQueue =
+          if (requeuePreviousIfUnfinished) {
+            QueueOrderer.onSwitchEpisode(
+              currentQueueIds = currentQueue,
+              previousEpisodeId = previousId,
+              newEpisodeId = episode.id,
+              previousPositionMs = previousPosMs,
+              previousDurationMs = previousDurMs,
+              previousIsPlayed = previousReachedEnd,
+            )
+          } else {
+            QueueOrderer.remove(currentQueue, episode.id)
+          }
+        dao.replaceQueue(updatedQueue)
+        dao.getEpisode(episode.id) ?: episode
       }
 
-      controller.setMediaItem(prepared.mediaItem, prepared.startPositionMs)
-      controller.setPlaybackSpeed(_uiState.value.playbackSpeed)
-      controller.prepare()
-      controller.play()
+    val prepared = EpisodeMediaFactory.build(freshEpisode, podcastTitle)
+
+    _positionState.value =
+      PlaybackPositionState(
+        positionMs = prepared.startPositionMs,
+        durationMs = freshEpisode.durationSeconds * 1000L,
+      )
+    _uiState.update {
+      it.copy(
+        currentEpisode = freshEpisode,
+        currentPodcastTitle = podcastTitle,
+        isBuffering = true,
+        isPlayingOffline = prepared.isOffline,
+        errorMessage = null,
+      )
     }
+
+    controller.setMediaItem(prepared.mediaItem, prepared.startPositionMs)
+    controller.setPlaybackSpeed(_uiState.value.playbackSpeed)
+    controller.prepare()
+    controller.play()
   }
 
   fun skipToNextInQueue() {
     scope.launch {
-      val next =
-        withContext(Dispatchers.IO) {
-          val queue = dao.getQueueEpisodeIds()
-          val (nextId, remaining) = QueueOrderer.popNext(queue)
-          if (nextId == null) return@withContext null
-          dao.replaceQueue(remaining)
-          dao.getEpisodeWithPodcast(nextId)
-        } ?: return@launch
+      commandMutex.withLock {
+        val next =
+          withContext(Dispatchers.IO) {
+            val queue = dao.getQueueEpisodeIds()
+            val (nextId, remaining) = QueueOrderer.popNext(queue)
+            if (nextId == null) return@withContext null
+            dao.replaceQueue(remaining)
+            dao.getEpisodeWithPodcast(nextId)
+          } ?: return@withLock
 
-      playEpisode(
-        episode = next.episode,
-        podcastTitle = next.podcast.title,
-        requeuePreviousIfUnfinished = false,
-      )
+        playEpisodeLocked(
+          episode = next.episode,
+          podcastTitle = next.podcast.title,
+          requeuePreviousIfUnfinished = false,
+        )
+      }
     }
   }
 
@@ -257,8 +334,8 @@ class PlaybackController(
     val controller = mediaController ?: return
     val clamped = positionMs.coerceAtLeast(0L)
     controller.seekTo(clamped)
-    _uiState.update { it.copy(positionMs = clamped) }
-    persistProgressNow()
+    _positionState.update { it.copy(positionMs = clamped) }
+    persistSeekProgress(clamped)
   }
 
   fun skipBackward(millis: Long = 15_000L) {
@@ -276,26 +353,26 @@ class PlaybackController(
 
   fun setPlaybackSpeed(speed: Float) {
     val clamped = speed.coerceIn(0.5f, 3.0f)
+    PlaybackPrefs.saveSpeed(context, clamped)
     mediaController?.setPlaybackSpeed(clamped)
     _uiState.update { it.copy(playbackSpeed = clamped) }
   }
 
+  private fun syncPositionFromController() {
+    val controller = mediaController ?: return
+    if (!controller.isConnected) return
+    val pos = controller.currentPosition.coerceAtLeast(0L)
+    val dur = controller.duration.takeIf { it > 0L } ?: _positionState.value.durationMs
+    _positionState.value = PlaybackPositionState(positionMs = pos, durationMs = dur)
+  }
+
   private fun startProgressTicker() {
+    if (!isForegroundActive) return
     tickerJob?.cancel()
     tickerJob =
       scope.launch {
-        while (isActive) {
-          val controller = mediaController
-          if (controller != null && controller.isConnected) {
-            val pos = controller.currentPosition.coerceAtLeast(0L)
-            val dur = controller.duration.takeIf { it > 0L } ?: _uiState.value.durationMs
-            _uiState.update { it.copy(positionMs = pos, durationMs = dur) }
-            val now = System.currentTimeMillis()
-            if (now - lastSavedAtMs >= 5_000L) {
-              lastSavedAtMs = now
-              persistProgressNow()
-            }
-          }
+        while (isActive && isForegroundActive) {
+          syncPositionFromController()
           delay(500L)
         }
       }
@@ -306,12 +383,11 @@ class PlaybackController(
     tickerJob = null
   }
 
-  private fun persistProgressNow(forcePlayed: Boolean = false) {
+  private fun persistSeekProgress(positionMs: Long) {
     val controller = mediaController ?: return
     val episode = _uiState.value.currentEpisode ?: return
-    val positionMs = controller.currentPosition.coerceAtLeast(0L)
     val durationMs = controller.duration.takeIf { it > 0L } ?: (episode.durationSeconds * 1000L)
-    val reachedEnd = forcePlayed || (durationMs > 0L && positionMs >= durationMs - 15_000L)
+    val reachedEnd = durationMs > 0L && positionMs >= durationMs - 15_000L
 
     scope.launch(Dispatchers.IO) {
       dao.updatePlaybackProgress(

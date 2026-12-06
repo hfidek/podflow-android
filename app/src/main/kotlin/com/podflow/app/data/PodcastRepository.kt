@@ -25,9 +25,14 @@ import com.podflow.app.download.BatchDownloadResult
 import com.podflow.app.download.DownloadRequestResult
 import com.podflow.app.download.EpisodeDownloadManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 data class RefreshPodcastResult(
@@ -158,12 +163,13 @@ class PodcastRepository(
 
       val existingById = dao.getEpisodesForPodcast(feed.feedUrl).associateBy { it.id }
       val maxExistingPublishedAt = existingById.values.maxOfOrNull { it.publishedAt } ?: 0L
+      val downloadedFilesById = downloadManager.listDownloadedFilesById()
       val mergedEpisodes =
         feed.episodes.map { parsed ->
           val existing = existingById[parsed.id]
           val recoveredFile =
             if (existing == null || existing.downloadStatus == DownloadStatus.NOT_DOWNLOADED) {
-              downloadManager.findExistingDownloadedFile(parsed.id)
+              downloadedFilesById[parsed.id]
             } else {
               null
             }
@@ -238,10 +244,22 @@ class PodcastRepository(
 
   suspend fun refreshAllPodcasts(): RefreshAllResult {
     val podcasts = dao.getAllPodcasts()
+    if (podcasts.isEmpty()) return RefreshAllResult(0, 0)
+    val semaphore = Semaphore(MAX_CONCURRENT_FEED_REFRESHES)
+    val results =
+      coroutineScope {
+        podcasts.map { podcast ->
+          async(Dispatchers.IO) {
+            semaphore.withPermit {
+              refreshPodcast(podcast.feedUrl).getOrNull()
+            }
+          }
+        }.awaitAll()
+      }
     var refreshedCount = 0
     var totalNewEpisodes = 0
-    for (podcast in podcasts) {
-      refreshPodcast(podcast.feedUrl).onSuccess { result ->
+    for (result in results) {
+      if (result != null) {
         refreshedCount++
         totalNewEpisodes += result.newEpisodesCount
       }
@@ -294,13 +312,18 @@ class PodcastRepository(
           dao.upsertPodcast(entity)
         }
 
-        // Fetch RSS episodes for every restored podcast so the library is populated right away
-        var feedsRefreshed = 0
-        for (podDto in backup.podcasts) {
-          if (subscribeByFeedUrl(podDto.feedUrl, podDto.artworkUrl, triggerAutoBackupIfNew = false).isSuccess) {
-            feedsRefreshed++
+        // Fetch RSS episodes in parallel (bounded) so library restore finishes quickly
+        val semaphore = Semaphore(MAX_CONCURRENT_FEED_REFRESHES)
+        val feedsRefreshed =
+          coroutineScope {
+            backup.podcasts.map { podDto ->
+              async(Dispatchers.IO) {
+                semaphore.withPermit {
+                  subscribeByFeedUrl(podDto.feedUrl, podDto.artworkUrl, triggerAutoBackupIfNew = false).isSuccess
+                }
+              }
+            }.awaitAll().count { it }
           }
-        }
 
         // Re-apply saved episode playback positions and played states
         var progressRestored = 0
@@ -443,5 +466,9 @@ class PodcastRepository(
     val pos = if (played) episode.durationSeconds * 1000L else 0L
     dao.updatePlaybackProgress(episodeId = episodeId, positionMs = pos, isPlayed = played)
     onBackupDataChanged?.invoke()
+  }
+
+  companion object {
+    private const val MAX_CONCURRENT_FEED_REFRESHES = 4
   }
 }

@@ -65,9 +65,7 @@ import com.podflow.app.ui.components.FilterBadgePill
 import com.podflow.app.ui.components.GlobalSettingsBottomSheet
 import com.podflow.app.ui.components.ListeningStatsBottomSheet
 import com.podflow.app.ui.components.PodcastArtwork
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -241,6 +239,7 @@ fun LibraryScreen(
               EpisodeRow(
                 episode = item.episode,
                 podcast = item.podcast,
+                globalSettings = globalSettings,
                 isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
                 isCurrentEpisode = isCurrent,
                 showPodcastName = true,
@@ -279,7 +278,7 @@ fun LibraryScreen(
         showStatsSheet = true
       },
       onBackupToCloudNewFile = {
-        val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val dateStamp = LocalDate.now().toString()
         createBackupLauncher.launch("podflow-backup-$dateStamp.json")
       },
       onQuickSyncLinkedBackup = {
@@ -287,7 +286,7 @@ fun LibraryScreen(
         if (target != null) {
           writeUri(target)
         } else {
-          val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+          val dateStamp = LocalDate.now().toString()
           createBackupLauncher.launch("podflow-backup-$dateStamp.json")
         }
       },

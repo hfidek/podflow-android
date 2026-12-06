@@ -1,12 +1,14 @@
 package com.podflow.app.download
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
@@ -83,6 +85,7 @@ class EpisodeDownloadManager(
     val request =
       OneTimeWorkRequestBuilder<EpisodeDownloadWorker>()
         .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .setInputData(workDataOf(EpisodeDownloadWorker.KEY_EPISODE_ID to episode.id))
         .addTag(TAG_EPISODE_DOWNLOAD)
         .build()
@@ -218,6 +221,24 @@ class EpisodeDownloadManager(
     val file = File(dir, "$episodeId.audio")
     return if (file.exists() && file.length() > 0L) file else null
   }
+
+  /**
+   * Scans the offline downloads directory once and returns a map of episodeId -> non-empty audio File.
+   * Avoids hundreds/thousands of per-episode File.exists() syscalls during RSS feed refreshes.
+   */
+  suspend fun listDownloadedFilesById(): Map<String, File> =
+    withContext(Dispatchers.IO) {
+      val dir = File(context.filesDir, EpisodeDownloadWorker.DOWNLOADS_FOLDER)
+      val files = dir.listFiles() ?: return@withContext emptyMap()
+      val result = HashMap<String, File>(files.size)
+      for (file in files) {
+        val name = file.name
+        if (name.endsWith(".audio") && file.isFile && file.length() > 0L) {
+          result[name.removeSuffix(".audio")] = file
+        }
+      }
+      result
+    }
 
   private suspend fun deleteLocalFiles(episodeId: String, localFilePath: String?) =
     withContext(Dispatchers.IO) {

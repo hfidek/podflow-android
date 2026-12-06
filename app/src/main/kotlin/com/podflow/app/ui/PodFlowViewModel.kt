@@ -19,6 +19,7 @@ import com.podflow.app.data.model.PodcastSettingsResolver
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.download.DownloadRequestResult
 import com.podflow.app.player.PlaybackController
+import com.podflow.app.player.PlaybackPositionState
 import com.podflow.app.player.PlaybackUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -107,6 +108,7 @@ class PodFlowViewModel(
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
+  val playbackPosition: StateFlow<PlaybackPositionState> = playbackController.positionState
 
   private val _discoverState = MutableStateFlow(DiscoverUiState())
   val discoverState: StateFlow<DiscoverUiState> = _discoverState.asStateFlow()
@@ -120,17 +122,30 @@ class PodFlowViewModel(
   private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
   val messages = _messages.asSharedFlow()
 
-  private val previewCache = mutableMapOf<String, ParsedPodcastFeed>()
+  private var hasLoadedLiveFeatured = false
+
+  private val previewCache =
+    object : LinkedHashMap<String, ParsedPodcastFeed>(16, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ParsedPodcastFeed>?): Boolean =
+        size > MAX_PREVIEW_CACHE_ENTRIES
+    }
 
   init {
     viewModelScope.launch {
       runCatching { playbackController.ensureConnected() }
     }
+  }
+
+  fun ensureFeaturedLoaded() {
+    if (hasLoadedLiveFeatured) return
+    hasLoadedLiveFeatured = true
     viewModelScope.launch {
       repository.fetchFeaturedPodcasts().onSuccess { liveFeatured ->
         if (liveFeatured.isNotEmpty()) {
           _discoverState.update { it.copy(featured = liveFeatured) }
         }
+      }.onFailure {
+        hasLoadedLiveFeatured = false
       }
     }
   }
@@ -152,11 +167,12 @@ class PodFlowViewModel(
       repository
         .previewPodcastFeed(podcast.feedUrl)
         .onSuccess { feed ->
-          previewCache[podcast.feedUrl] = feed
+          val trimmedFeed = feed.copy(episodes = feed.episodes.take(10))
+          previewCache[podcast.feedUrl] = trimmedFeed
           _discoverState.update { current ->
             if (current.preview?.podcast?.feedUrl == podcast.feedUrl) {
               current.copy(
-                preview = DiscoverPreviewState(podcast = podcast, isLoading = false, parsedFeed = feed)
+                preview = DiscoverPreviewState(podcast = podcast, isLoading = false, parsedFeed = trimmedFeed)
               )
             } else {
               current
@@ -425,12 +441,12 @@ class PodFlowViewModel(
 
   fun playEpisode(episode: EpisodeEntity, podcastTitle: String) {
     val previous = playbackState.value.currentEpisode
+    val pos = playbackPosition.value
     val switchingFromDifferentUnfinished =
       previous != null &&
         previous.id != episode.id &&
         !previous.isPlayed &&
-        (playbackState.value.durationMs <= 0L ||
-          playbackState.value.positionMs < playbackState.value.durationMs - 15_000L)
+        (pos.durationMs <= 0L || pos.positionMs < pos.durationMs - 15_000L)
     playbackController.playEpisode(episode, podcastTitle)
     if (switchingFromDifferentUnfinished) {
       _messages.tryEmit("Queued \"${previous.title}\" to resume next")
@@ -531,6 +547,8 @@ class PodFlowViewModel(
   }
 
   companion object {
+    private const val MAX_PREVIEW_CACHE_ENTRIES = 10
+
     fun factory(container: AppContainer): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

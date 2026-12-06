@@ -1,10 +1,17 @@
 package com.podflow.app.ui
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object Formatters {
+  private val dateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+
+  private val dateTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy • h:mm a", Locale.getDefault())
+
   fun formatDurationSeconds(seconds: Long): String {
     if (seconds <= 0L) return "Unknown length"
     val hours = seconds / 3600L
@@ -55,14 +62,16 @@ object Formatters {
 
   fun formatDate(epochMillis: Long): String {
     if (epochMillis <= 0L) return ""
-    val formatter = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-    return formatter.format(Date(epochMillis))
+    return Instant.ofEpochMilli(epochMillis)
+      .atZone(ZoneId.systemDefault())
+      .format(dateFormatter)
   }
 
   fun formatDateTime(epochMillis: Long): String {
     if (epochMillis <= 0L) return ""
-    val formatter = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault())
-    return formatter.format(Date(epochMillis))
+    return Instant.ofEpochMilli(epochMillis)
+      .atZone(ZoneId.systemDefault())
+      .format(dateTimeFormatter)
   }
 
   fun formatFileSize(bytes: Long): String {
