@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,10 +37,12 @@ import com.podflow.app.ui.screens.DiscoverScreen
 import com.podflow.app.ui.screens.DownloadsScreen
 import com.podflow.app.ui.screens.LibraryScreen
 import com.podflow.app.ui.screens.PodcastDetailScreen
+import com.podflow.app.ui.screens.QueueScreen
 
 enum class PodFlowTab(val label: String) {
   LIBRARY("Library"),
   DISCOVER("Discover"),
+  QUEUE("Queue"),
   DOWNLOADS("Downloads"),
 }
 
@@ -46,6 +51,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   val podcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
   val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
   val downloads by viewModel.downloadedEpisodes.collectAsStateWithLifecycle()
+  val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
   val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -95,6 +101,22 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               onClick = { currentTab = PodFlowTab.DISCOVER },
               icon = { Icon(Icons.Default.Explore, contentDescription = null) },
               label = { Text(PodFlowTab.DISCOVER.label) },
+            )
+            NavigationBarItem(
+              selected = currentTab == PodFlowTab.QUEUE,
+              onClick = { currentTab = PodFlowTab.QUEUE },
+              icon = {
+                BadgedBox(
+                  badge = {
+                    if (queueItems.isNotEmpty()) {
+                      Badge { Text(queueItems.size.toString()) }
+                    }
+                  }
+                ) {
+                  Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null)
+                }
+              },
+              label = { Text(PodFlowTab.QUEUE.label) },
             )
             NavigationBarItem(
               selected = currentTab == PodFlowTab.DOWNLOADS,
@@ -147,6 +169,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
             )
           },
           onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+          onPlayNextEpisode = { ep -> viewModel.playNext(ep) },
           onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
           onCancelDownload = { viewModel.cancelDownload(it) },
           onDeleteDownload = { viewModel.deleteDownload(it) },
@@ -164,6 +187,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               onPodcastClick = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
               onGoToDiscover = { currentTab = PodFlowTab.DISCOVER },
               onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+              onPlayNextEpisode = { ep -> viewModel.playNext(ep) },
               onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
               onCancelDownload = { viewModel.cancelDownload(it) },
               onDeleteDownload = { viewModel.deleteDownload(it) },
@@ -190,11 +214,25 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               onOpenPodcast = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
             )
           }
+          PodFlowTab.QUEUE -> {
+            QueueScreen(
+              playbackState = playbackState,
+              queueItems = queueItems,
+              onPlayPauseCurrent = { viewModel.playbackController.togglePlayPause() },
+              onSkipToNext = { viewModel.skipToNextInQueue() },
+              onPlayQueuedEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+              onMoveUp = { index -> viewModel.moveQueueItem(index, index - 1) },
+              onMoveDown = { index -> viewModel.moveQueueItem(index, index + 1) },
+              onRemoveFromQueue = { viewModel.removeFromQueue(it) },
+              onClearQueue = { viewModel.clearQueue() },
+            )
+          }
           PodFlowTab.DOWNLOADS -> {
             DownloadsScreen(
               downloads = downloads,
               playbackState = playbackState,
               onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
+              onPlayNextEpisode = { ep -> viewModel.playNext(ep) },
               onDownloadEpisode = { ep, pod -> viewModel.requestEpisodeDownload(ep, pod) },
               onCancelDownload = { viewModel.cancelDownload(it) },
               onDeleteDownload = { viewModel.deleteDownload(it) },
@@ -209,11 +247,14 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   if (showNowPlayingSheet && playbackState.currentEpisode != null) {
     NowPlayingSheet(
       state = playbackState,
+      upNextItems = queueItems,
       onDismiss = { showNowPlayingSheet = false },
       onPlayPauseClick = { viewModel.playbackController.togglePlayPause() },
       onSeekTo = { viewModel.playbackController.seekTo(it) },
       onSkipBackward = { viewModel.playbackController.skipBackward() },
       onSkipForward = { viewModel.playbackController.skipForward() },
+      onSkipToNext = { viewModel.skipToNextInQueue() },
+      onPlayQueuedEpisode = { ep, title -> viewModel.playEpisode(ep, title) },
       onSpeedSelected = { viewModel.playbackController.setPlaybackSpeed(it) },
     )
   }

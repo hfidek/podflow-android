@@ -4,9 +4,11 @@ import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
+import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.PodcastSearchResult
+import com.podflow.app.data.model.QueueOrderer
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.data.remote.RssFeedParser
 import com.podflow.app.download.BatchDownloadResult
@@ -36,6 +38,28 @@ class PodcastRepository(
   fun observeRecentEpisodes(): Flow<List<EpisodeWithPodcast>> = dao.observeRecentEpisodes()
 
   fun observeDownloads(): Flow<List<EpisodeWithPodcast>> = dao.observeDownloads()
+
+  fun observeQueue(): Flow<List<QueueItemWithEpisode>> = dao.observeQueue()
+
+  suspend fun enqueuePlayNext(episodeId: String, currentlyPlayingEpisodeId: String?) {
+    val current = dao.getQueueEpisodeIds()
+    val updated = QueueOrderer.playNext(current, episodeId, currentlyPlayingEpisodeId)
+    dao.replaceQueue(updated)
+  }
+
+  suspend fun removeFromQueue(episodeId: String) {
+    val current = dao.getQueueEpisodeIds()
+    dao.replaceQueue(QueueOrderer.remove(current, episodeId))
+  }
+
+  suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+    val current = dao.getQueueEpisodeIds()
+    dao.replaceQueue(QueueOrderer.move(current, fromIndex, toIndex))
+  }
+
+  suspend fun clearQueue() {
+    dao.clearQueue()
+  }
 
   suspend fun searchPodcasts(query: String): Result<List<PodcastSearchResult>> =
     searchService.searchPodcasts(query)

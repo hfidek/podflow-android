@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,9 +51,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -70,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
+import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.player.PlaybackController
@@ -132,6 +138,7 @@ fun PodcastArtwork(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EpisodeRow(
   episode: EpisodeEntity,
@@ -140,6 +147,98 @@ fun EpisodeRow(
   isCurrentEpisode: Boolean,
   showPodcastName: Boolean = false,
   onPlayClick: () -> Unit,
+  onPlayNextClick: (() -> Unit)? = null,
+  onDownloadClick: () -> Unit,
+  onCancelDownloadClick: () -> Unit,
+  onDeleteDownloadClick: () -> Unit,
+  onTogglePlayedClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  if (onPlayNextClick != null && !isCurrentEpisode) {
+    val swipeState =
+      rememberSwipeToDismissBoxState(
+        confirmValueChange = { targetValue ->
+          if (targetValue == SwipeToDismissBoxValue.StartToEnd) {
+            onPlayNextClick()
+          }
+          // Snap back so the episode stays in the list after queuing Play Next
+          false
+        },
+      )
+
+    SwipeToDismissBox(
+      state = swipeState,
+      enableDismissFromStartToEnd = true,
+      enableDismissFromEndToStart = false,
+      modifier = modifier,
+      backgroundContent = {
+        Surface(
+          color = MaterialTheme.colorScheme.primaryContainer,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxSize(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+              contentDescription = "Play Next",
+              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+              text = "Play Next",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          }
+        }
+      },
+      content = {
+        EpisodeRowContent(
+          episode = episode,
+          podcast = podcast,
+          isCurrentlyPlaying = isCurrentlyPlaying,
+          isCurrentEpisode = isCurrentEpisode,
+          showPodcastName = showPodcastName,
+          onPlayClick = onPlayClick,
+          onPlayNextClick = onPlayNextClick,
+          onDownloadClick = onDownloadClick,
+          onCancelDownloadClick = onCancelDownloadClick,
+          onDeleteDownloadClick = onDeleteDownloadClick,
+          onTogglePlayedClick = onTogglePlayedClick,
+        )
+      },
+    )
+  } else {
+    EpisodeRowContent(
+      episode = episode,
+      podcast = podcast,
+      isCurrentlyPlaying = isCurrentlyPlaying,
+      isCurrentEpisode = isCurrentEpisode,
+      showPodcastName = showPodcastName,
+      onPlayClick = onPlayClick,
+      onPlayNextClick = onPlayNextClick,
+      onDownloadClick = onDownloadClick,
+      onCancelDownloadClick = onCancelDownloadClick,
+      onDeleteDownloadClick = onDeleteDownloadClick,
+      onTogglePlayedClick = onTogglePlayedClick,
+      modifier = modifier,
+    )
+  }
+}
+
+@Composable
+private fun EpisodeRowContent(
+  episode: EpisodeEntity,
+  podcast: PodcastEntity,
+  isCurrentlyPlaying: Boolean,
+  isCurrentEpisode: Boolean,
+  showPodcastName: Boolean,
+  onPlayClick: () -> Unit,
+  onPlayNextClick: (() -> Unit)?,
   onDownloadClick: () -> Unit,
   onCancelDownloadClick: () -> Unit,
   onDeleteDownloadClick: () -> Unit,
@@ -235,28 +334,6 @@ fun EpisodeRow(
                 modifier = Modifier.size(14.dp),
               )
             }
-            if (
-              podcast.downloadFilterEnabled &&
-                filterEligibility != DownloadFilterPolicy.Eligibility.ELIGIBLE &&
-                episode.downloadStatus == DownloadStatus.NOT_DOWNLOADED
-            ) {
-              Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(6.dp),
-              ) {
-                Text(
-                  text =
-                    if (filterEligibility == DownloadFilterPolicy.Eligibility.TOO_SHORT) {
-                      "< ${podcast.minDownloadDurationMinutes}m"
-                    } else {
-                      "Length ?"
-                    },
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onTertiaryContainer,
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-              }
-            }
           }
         }
 
@@ -333,6 +410,17 @@ fun EpisodeRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
+            if (onPlayNextClick != null && !isCurrentEpisode) {
+              TextButton(onClick = onPlayNextClick) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Play Next")
+              }
+            }
             TextButton(onClick = onTogglePlayedClick) {
               Text(if (episode.isPlayed) "Mark Unplayed" else "Mark Played")
             }
@@ -344,7 +432,7 @@ fun EpisodeRow(
                   modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Remove File (${Formatters.formatFileSize(episode.fileSizeBytes)})")
+                Text("Remove (${Formatters.formatFileSize(episode.fileSizeBytes)})")
               }
             }
           }
@@ -509,11 +597,14 @@ fun MiniPlayerBar(
 @Composable
 fun NowPlayingSheet(
   state: PlaybackUiState,
+  upNextItems: List<QueueItemWithEpisode>,
   onDismiss: () -> Unit,
   onPlayPauseClick: () -> Unit,
   onSeekTo: (Long) -> Unit,
   onSkipBackward: () -> Unit,
   onSkipForward: () -> Unit,
+  onSkipToNext: () -> Unit,
+  onPlayQueuedEpisode: (EpisodeEntity, String) -> Unit,
   onSpeedSelected: (Float) -> Unit,
 ) {
   val episode = state.currentEpisode ?: return
@@ -637,7 +728,7 @@ fun NowPlayingSheet(
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
       ) {
         IconButton(onClick = onSkipBackward, modifier = Modifier.size(52.dp)) {
           Icon(
@@ -674,6 +765,16 @@ fun NowPlayingSheet(
             modifier = Modifier.size(34.dp),
           )
         }
+
+        if (upNextItems.isNotEmpty()) {
+          IconButton(onClick = onSkipToNext, modifier = Modifier.size(48.dp)) {
+            Icon(
+              imageVector = Icons.Default.SkipNext,
+              contentDescription = "Skip to next in queue",
+              modifier = Modifier.size(30.dp),
+            )
+          }
+        }
       }
 
       Spacer(modifier = Modifier.height(20.dp))
@@ -698,8 +799,91 @@ fun NowPlayingSheet(
         }
       }
 
+      if (upNextItems.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(18.dp))
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                  tint = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                  text = "Up Next (${upNextItems.size})",
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+              TextButton(onClick = onSkipToNext) {
+                Text("Play Next Now")
+              }
+            }
+
+            upNextItems.take(3).forEach { queued ->
+              val ep = queued.episodeWithPodcast.episode
+              val pod = queued.episodeWithPodcast.podcast
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onPlayQueuedEpisode(ep, pod.title) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                PodcastArtwork(
+                  imageUrl = ep.artworkUrl.ifBlank { pod.artworkUrl },
+                  contentDescription = ep.title,
+                  modifier = Modifier.size(38.dp),
+                  cornerRadius = 8.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = ep.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  val subtitle =
+                    if (ep.playbackPositionMs > 0L && !ep.isPlayed) {
+                      "${pod.title} • Resumes at ${Formatters.formatTimestampMs(ep.playbackPositionMs)}"
+                    } else {
+                      pod.title
+                    }
+                  Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
       if (episode.description.isNotBlank()) {
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
         Surface(
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
           shape = RoundedCornerShape(14.dp),

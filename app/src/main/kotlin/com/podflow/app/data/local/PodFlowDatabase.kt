@@ -9,8 +9,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-  entities = [PodcastEntity::class, EpisodeEntity::class],
-  version = 2,
+  entities = [PodcastEntity::class, EpisodeEntity::class, QueueItemEntity::class],
+  version = 3,
   exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -35,6 +35,26 @@ abstract class PodFlowDatabase : RoomDatabase() {
         }
       }
 
+    private val MIGRATION_2_3 =
+      object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `queue_items` (
+              `episodeId` TEXT NOT NULL,
+              `position` INTEGER NOT NULL,
+              `addedAt` INTEGER NOT NULL,
+              PRIMARY KEY(`episodeId`),
+              FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_queue_items_position` ON `queue_items` (`position`)"
+          )
+        }
+      }
+
     fun getInstance(context: Context): PodFlowDatabase =
       instance
         ?: synchronized(this) {
@@ -44,7 +64,7 @@ abstract class PodFlowDatabase : RoomDatabase() {
                 PodFlowDatabase::class.java,
                 "podflow.db",
               )
-              .addMigrations(MIGRATION_1_2)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
               .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
               .also { instance = it }

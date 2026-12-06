@@ -135,4 +135,33 @@ interface PodcastDao {
     """
   )
   suspend fun clearDownload(episodeId: String)
+
+  // Queue queries
+  @Transaction
+  @Query("SELECT * FROM queue_items ORDER BY position ASC")
+  fun observeQueue(): Flow<List<QueueItemWithEpisode>>
+
+  @Query("SELECT episodeId FROM queue_items ORDER BY position ASC")
+  suspend fun getQueueEpisodeIds(): List<String>
+
+  @Query("DELETE FROM queue_items")
+  suspend fun clearQueue()
+
+  @Query("DELETE FROM queue_items WHERE episodeId = :episodeId")
+  suspend fun removeFromQueue(episodeId: String)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertQueueItems(items: List<QueueItemEntity>)
+
+  @Transaction
+  suspend fun replaceQueue(episodeIds: List<String>, nowMillis: Long = System.currentTimeMillis()) {
+    clearQueue()
+    if (episodeIds.isNotEmpty()) {
+      insertQueueItems(
+        episodeIds.mapIndexed { index, id ->
+          QueueItemEntity(episodeId = id, position = index, addedAt = nowMillis)
+        }
+      )
+    }
+  }
 }

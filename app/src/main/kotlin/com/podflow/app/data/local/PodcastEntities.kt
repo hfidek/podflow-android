@@ -60,6 +60,24 @@ data class EpisodeEntity(
   val fileSizeBytes: Long = 0L,
 )
 
+@Entity(
+  tableName = "queue_items",
+  foreignKeys = [
+    ForeignKey(
+      entity = EpisodeEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["episodeId"],
+      onDelete = ForeignKey.CASCADE,
+    )
+  ],
+  indices = [Index(value = ["position"])],
+)
+data class QueueItemEntity(
+  @PrimaryKey val episodeId: String,
+  val position: Int,
+  val addedAt: Long,
+)
+
 data class EpisodeWithPodcast(
   @Embedded val episode: EpisodeEntity,
   @Relation(
@@ -67,6 +85,16 @@ data class EpisodeWithPodcast(
     entityColumn = "feedUrl",
   )
   val podcast: PodcastEntity,
+)
+
+data class QueueItemWithEpisode(
+  @Embedded val queueItem: QueueItemEntity,
+  @Relation(
+    entity = EpisodeEntity::class,
+    parentColumn = "episodeId",
+    entityColumn = "id",
+  )
+  val episodeWithPodcast: EpisodeWithPodcast,
 )
 
 class Converters {

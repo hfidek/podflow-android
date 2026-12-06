@@ -2,10 +2,7 @@ package com.podflow.app.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
-import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -14,8 +11,8 @@ import androidx.media3.session.SessionToken
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.QueueOrderer
 import com.podflow.app.download.EpisodeDownloadManager
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlaybackUiState(
   val currentEpisode: EpisodeEntity? = null,
@@ -79,6 +77,15 @@ class PlaybackController(
         }
       }
 
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val nextId = mediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: return
+        if (_uiState.value.currentEpisode?.id == nextId) return
+        val controller = mediaController ?: return
+        scope.launch {
+          syncStateFromMediaId(controller, nextId)
+        }
+      }
+
       override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
         _uiState.update { it.copy(playbackSpeed = playbackParameters.speed) }
       }
@@ -101,34 +108,45 @@ class PlaybackController(
     controller.addListener(playerListener)
     mediaController = controller
 
-    // Restore state if a session was already active in the background
     val activeId = controller.currentMediaItem?.mediaId
     if (!activeId.isNullOrBlank()) {
-      val withPodcast = dao.getEpisodeWithPodcast(activeId)
-      if (withPodcast != null) {
-        _uiState.update {
-          it.copy(
-            currentEpisode = withPodcast.episode,
-            currentPodcastTitle = withPodcast.podcast.title,
-            isPlaying = controller.isPlaying,
-            isBuffering = controller.playbackState == Player.STATE_BUFFERING,
-            positionMs = controller.currentPosition.coerceAtLeast(0L),
-            durationMs =
-              controller.duration.takeIf { d -> d > 0L }
-                ?: (withPodcast.episode.durationSeconds * 1000L),
-            playbackSpeed = controller.playbackParameters.speed,
-            isPlayingOffline =
-              withPodcast.episode.downloadStatus == DownloadStatus.DOWNLOADED &&
-                EpisodeDownloadManager.hasLocalFile(withPodcast.episode),
-          )
-        }
-        if (controller.isPlaying) startProgressTicker()
-      }
+      syncStateFromMediaId(controller, activeId)
     }
     return controller
   }
 
-  fun playEpisode(episode: EpisodeEntity, podcastTitle: String) {
+  private suspend fun syncStateFromMediaId(controller: MediaController, episodeId: String) {
+    val withPodcast = withContext(Dispatchers.IO) { dao.getEpisodeWithPodcast(episodeId) } ?: return
+    _uiState.update {
+      it.copy(
+        currentEpisode = withPodcast.episode,
+        currentPodcastTitle = withPodcast.podcast.title,
+        isPlaying = controller.isPlaying,
+        isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+        positionMs = controller.currentPosition.coerceAtLeast(0L),
+        durationMs =
+          controller.duration.takeIf { d -> d > 0L }
+            ?: (withPodcast.episode.durationSeconds * 1000L),
+        playbackSpeed = controller.playbackParameters.speed,
+        isPlayingOffline =
+          withPodcast.episode.downloadStatus == DownloadStatus.DOWNLOADED &&
+            EpisodeDownloadManager.hasLocalFile(withPodcast.episode),
+        errorMessage = null,
+      )
+    }
+    if (controller.isPlaying) startProgressTicker()
+  }
+
+  /**
+   * Plays [episode]. If a different unfinished episode was currently active, saves its
+   * exact playback position and places it at the front of the Up Next queue so playback
+   * automatically resumes where the user left off when [episode] finishes.
+   */
+  fun playEpisode(
+    episode: EpisodeEntity,
+    podcastTitle: String,
+    requeuePreviousIfUnfinished: Boolean = true,
+  ) {
     scope.launch {
       val controller =
         runCatching { ensureConnected() }
@@ -143,61 +161,81 @@ class PlaybackController(
         return@launch
       }
 
-      // Persist previous episode's progress before switching
-      persistProgressNow()
+      val previousId = controller.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
+      val previousPosMs = controller.currentPosition.coerceAtLeast(0L)
+      val previousDurMs =
+        controller.duration.takeIf { it > 0L }
+          ?: ((_uiState.value.currentEpisode?.durationSeconds ?: 0L) * 1000L)
+      val previousReachedEnd =
+        controller.playbackState == Player.STATE_ENDED ||
+          (previousDurMs > 0L && previousPosMs >= previousDurMs - 15_000L)
 
-      val localAvailable =
-        episode.downloadStatus == DownloadStatus.DOWNLOADED && EpisodeDownloadManager.hasLocalFile(episode)
-      val mediaUri: Uri =
-        if (localAvailable) {
-          Uri.fromFile(File(episode.localFilePath!!))
-        } else {
-          episode.audioUrl.toUri()
-        }
-
-      val metadata =
-        MediaMetadata.Builder()
-          .setTitle(episode.title)
-          .setArtist(podcastTitle)
-          .setAlbumTitle(podcastTitle)
-          .apply {
-            if (episode.artworkUrl.isNotBlank()) {
-              setArtworkUri(episode.artworkUrl.toUri())
-            }
+      // Persist previous episode position and update queue atomically before switching
+      val freshEpisode =
+        withContext(Dispatchers.IO) {
+          if (previousId != null) {
+            dao.updatePlaybackProgress(
+              episodeId = previousId,
+              positionMs = if (previousReachedEnd) previousDurMs else previousPosMs,
+              isPlayed = previousReachedEnd,
+            )
           }
-          .build()
 
-      val mediaItem =
-        MediaItem.Builder()
-          .setMediaId(episode.id)
-          .setUri(mediaUri)
-          .setMediaMetadata(metadata)
-          .build()
-
-      val durationMs = episode.durationSeconds * 1000L
-      val startPosition =
-        if (episode.isPlayed || (durationMs > 0L && episode.playbackPositionMs >= durationMs - 15_000L)) {
-          0L
-        } else {
-          episode.playbackPositionMs.coerceAtLeast(0L)
+          val currentQueue = dao.getQueueEpisodeIds()
+          val updatedQueue =
+            if (requeuePreviousIfUnfinished) {
+              QueueOrderer.onSwitchEpisode(
+                currentQueueIds = currentQueue,
+                previousEpisodeId = previousId,
+                newEpisodeId = episode.id,
+                previousPositionMs = previousPosMs,
+                previousDurationMs = previousDurMs,
+                previousIsPlayed = previousReachedEnd,
+              )
+            } else {
+              QueueOrderer.remove(currentQueue, episode.id)
+            }
+          dao.replaceQueue(updatedQueue)
+          dao.getEpisode(episode.id) ?: episode
         }
+
+      val prepared = EpisodeMediaFactory.build(freshEpisode, podcastTitle)
 
       _uiState.update {
         it.copy(
-          currentEpisode = episode,
+          currentEpisode = freshEpisode,
           currentPodcastTitle = podcastTitle,
           isBuffering = true,
-          positionMs = startPosition,
-          durationMs = durationMs,
-          isPlayingOffline = localAvailable,
+          positionMs = prepared.startPositionMs,
+          durationMs = freshEpisode.durationSeconds * 1000L,
+          isPlayingOffline = prepared.isOffline,
           errorMessage = null,
         )
       }
 
-      controller.setMediaItem(mediaItem, startPosition)
+      controller.setMediaItem(prepared.mediaItem, prepared.startPositionMs)
       controller.setPlaybackSpeed(_uiState.value.playbackSpeed)
       controller.prepare()
       controller.play()
+    }
+  }
+
+  fun skipToNextInQueue() {
+    scope.launch {
+      val next =
+        withContext(Dispatchers.IO) {
+          val queue = dao.getQueueEpisodeIds()
+          val (nextId, remaining) = QueueOrderer.popNext(queue)
+          if (nextId == null) return@withContext null
+          dao.replaceQueue(remaining)
+          dao.getEpisodeWithPodcast(nextId)
+        } ?: return@launch
+
+      playEpisode(
+        episode = next.episode,
+        podcastTitle = next.podcast.title,
+        requeuePreviousIfUnfinished = false,
+      )
     }
   }
 
@@ -238,17 +276,6 @@ class PlaybackController(
     val clamped = speed.coerceIn(0.5f, 3.0f)
     mediaController?.setPlaybackSpeed(clamped)
     _uiState.update { it.copy(playbackSpeed = clamped) }
-  }
-
-  fun cyclePlaybackSpeed() {
-    val speeds = SUPPORTED_SPEEDS
-    val current = _uiState.value.playbackSpeed
-    val nextIndex = (speeds.indexOfFirst { kotlin.math.abs(it - current) < 0.05f } + 1) % speeds.size
-    setPlaybackSpeed(speeds[nextIndex])
-  }
-
-  fun clearError() {
-    _uiState.update { it.copy(errorMessage = null) }
   }
 
   private fun startProgressTicker() {

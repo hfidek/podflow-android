@@ -8,6 +8,7 @@ import com.podflow.app.data.PodcastRepository
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
+import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.PodcastSearchResult
@@ -70,6 +71,11 @@ class PodFlowViewModel(
   val downloadedEpisodes: StateFlow<List<EpisodeWithPodcast>> =
     repository
       .observeDownloads()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+  val queueItems: StateFlow<List<QueueItemWithEpisode>> =
+    repository
+      .observeQueue()
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
@@ -287,7 +293,52 @@ class PodFlowViewModel(
   }
 
   fun playEpisode(episode: EpisodeEntity, podcastTitle: String) {
+    val previous = playbackState.value.currentEpisode
+    val switchingFromDifferentUnfinished =
+      previous != null &&
+        previous.id != episode.id &&
+        !previous.isPlayed &&
+        (playbackState.value.durationMs <= 0L ||
+          playbackState.value.positionMs < playbackState.value.durationMs - 15_000L)
     playbackController.playEpisode(episode, podcastTitle)
+    if (switchingFromDifferentUnfinished) {
+      _messages.tryEmit("Queued \"${previous!!.title}\" to resume next")
+    }
+  }
+
+  fun playNext(episode: EpisodeEntity) {
+    val currentId = playbackState.value.currentEpisode?.id
+    if (episode.id == currentId) {
+      _messages.tryEmit("Already playing")
+      return
+    }
+    viewModelScope.launch {
+      repository.enqueuePlayNext(episode.id, currentId)
+      _messages.tryEmit("Play Next: \"${episode.title}\"")
+    }
+  }
+
+  fun removeFromQueue(episodeId: String) {
+    viewModelScope.launch {
+      repository.removeFromQueue(episodeId)
+    }
+  }
+
+  fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+    viewModelScope.launch {
+      repository.moveQueueItem(fromIndex, toIndex)
+    }
+  }
+
+  fun clearQueue() {
+    viewModelScope.launch {
+      repository.clearQueue()
+      _messages.tryEmit("Queue cleared")
+    }
+  }
+
+  fun skipToNextInQueue() {
+    playbackController.skipToNextInQueue()
   }
 
   companion object {

@@ -13,11 +13,13 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.podflow.app.MainActivity
 import com.podflow.app.data.local.PodFlowDatabase
+import com.podflow.app.data.model.QueueOrderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PodcastPlaybackService : MediaSessionService() {
 
@@ -44,19 +46,21 @@ class PodcastPlaybackService : MediaSessionService() {
     player.addListener(
       object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-          if (!isPlaying) {
+          if (!isPlaying && player.playbackState != Player.STATE_ENDED) {
             persistCurrentPosition(player)
           }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
           if (playbackState == Player.STATE_ENDED) {
-            persistCurrentPosition(player, markPlayed = true)
+            handleEpisodeEnded(player)
           }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-          persistCurrentPosition(player)
+          if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+            persistCurrentPosition(player)
+          }
         }
       }
     )
@@ -101,6 +105,46 @@ class PodcastPlaybackService : MediaSessionService() {
     mediaSession = null
     serviceScope.cancel()
     super.onDestroy()
+  }
+
+  private fun handleEpisodeEnded(player: Player) {
+    val finishedId = player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
+    val durationMs = player.duration.takeIf { it > 0L } ?: 0L
+    val currentSpeed = player.playbackParameters.speed
+
+    serviceScope.launch {
+      val dao = PodFlowDatabase.getInstance(applicationContext).podcastDao()
+      if (finishedId != null) {
+        dao.updatePlaybackProgress(
+          episodeId = finishedId,
+          positionMs = durationMs,
+          isPlayed = true,
+        )
+      }
+
+      // Pop next episode from the Up Next queue (e.g., previously paused episode or Play Next item)
+      var nextWithPodcast: com.podflow.app.data.local.EpisodeWithPodcast? = null
+      var queueIds = dao.getQueueEpisodeIds()
+      while (queueIds.isNotEmpty() && nextWithPodcast == null) {
+        val (candidateId, remaining) = QueueOrderer.popNext(queueIds)
+        queueIds = remaining
+        dao.replaceQueue(remaining)
+        if (candidateId != null) {
+          nextWithPodcast = dao.getEpisodeWithPodcast(candidateId)
+        }
+      }
+
+      val target = nextWithPodcast ?: return@launch
+      val prepared = EpisodeMediaFactory.build(target.episode, target.podcast.title)
+
+      withContext(Dispatchers.Main) {
+        if (mediaSession == null) return@withContext
+        player.setMediaItem(prepared.mediaItem, prepared.startPositionMs)
+        player.setPlaybackSpeed(currentSpeed)
+        player.prepare()
+        player.play()
+      }
+    }
   }
 
   private fun persistCurrentPosition(player: Player, markPlayed: Boolean = false) {
