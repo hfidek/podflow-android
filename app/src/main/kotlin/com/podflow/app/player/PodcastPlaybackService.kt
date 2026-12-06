@@ -252,17 +252,18 @@ class PodcastPlaybackService : MediaLibraryService() {
       session: MediaSession,
       controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
-      val base = super.onConnect(session, controller)
+      val defaultResult =
+        MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
       val sessionCommands =
-        base.availableSessionCommands
+        defaultResult.availableSessionCommands
           .buildUpon()
           .add(CMD_SKIP_NEXT)
           .add(CMD_CYCLE_SPEED)
           .build()
-      return MediaSession.ConnectionResult.accept(
-        sessionCommands,
-        base.availablePlayerCommands,
-      )
+      return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+        .setAvailableSessionCommands(sessionCommands)
+        .setAvailablePlayerCommands(defaultResult.availablePlayerCommands)
+        .build()
     }
 
     override fun onCustomCommand(
@@ -380,6 +381,7 @@ class PodcastPlaybackService : MediaLibraryService() {
         return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
       }
 
+      val isExternalController = controller.packageName != packageName
       val player = mediaSession.player
       val prevId = player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
       val prevPos = player.currentPosition.coerceAtLeast(0L)
@@ -390,7 +392,9 @@ class PodcastPlaybackService : MediaLibraryService() {
 
       return serviceScope.future {
         val targetId = first.mediaId
-        if (prevId != null && prevId != targetId) {
+        // Only auto-requeue here for external controllers (e.g. Android Auto);
+        // in-app PlaybackController and widgets manage queue transitions themselves.
+        if (isExternalController && prevId != null && prevId != targetId) {
           dao.updatePlaybackProgress(
             episodeId = prevId,
             positionMs = if (prevEnded) prevDur else prevPos,
@@ -413,10 +417,16 @@ class PodcastPlaybackService : MediaLibraryService() {
           MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
         } else {
           val prepared = EpisodeMediaFactory.build(withPodcast.episode, withPodcast.podcast.title)
+          val resolvedStartPos =
+            if (startPositionMs != C.TIME_UNSET && startPositionMs >= 0L) {
+              startPositionMs
+            } else {
+              prepared.startPositionMs
+            }
           MediaSession.MediaItemsWithStartPosition(
             listOf(prepared.mediaItem),
             0,
-            prepared.startPositionMs,
+            resolvedStartPos,
           )
         }
       }

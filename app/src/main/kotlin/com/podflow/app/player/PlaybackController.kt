@@ -291,6 +291,16 @@ class PlaybackController(
       )
     }
 
+    if (!controller.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)) {
+      _uiState.update {
+        it.copy(
+          isBuffering = false,
+          errorMessage = "Player session unavailable. Please try again.",
+        )
+      }
+      return
+    }
+
     controller.setMediaItem(prepared.mediaItem, prepared.startPositionMs)
     controller.setPlaybackSpeed(_uiState.value.playbackSpeed)
     controller.prepare()
