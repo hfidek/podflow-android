@@ -38,33 +38,58 @@ class ItunesSearchService(
       val trimmed = query.trim()
       if (trimmed.isEmpty()) return@withContext Result.success(emptyList())
 
-      runCatching {
-        val encoded = URLEncoder.encode(trimmed, Charsets.UTF_8.name())
-        val url = "https://itunes.apple.com/search?media=podcast&limit=25&term=$encoded"
-        val request = Request.Builder().url(url).get().build()
+      val encoded = URLEncoder.encode(trimmed, Charsets.UTF_8.name())
+      fetchPodcastList("https://itunes.apple.com/search?media=podcast&limit=25&term=$encoded")
+    }
 
-        client.newCall(request).execute().use { response ->
-          if (!response.isSuccessful) {
-            throw IOException("iTunes Search failed with HTTP ${response.code}")
-          }
-          val body = response.body?.string().orEmpty()
-          val parsed = json.decodeFromString<ItunesSearchResponse>(body)
-          parsed.results.mapNotNull { dto ->
-            val feedUrl = dto.feedUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            PodcastSearchResult(
-              feedUrl = feedUrl,
-              title = dto.collectionName ?: dto.trackName ?: "Untitled Podcast",
-              author = dto.artistName ?: "Unknown Author",
-              artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100 ?: "",
-              genre = dto.primaryGenreName ?: "",
-              episodeCount = dto.trackCount,
-            )
-          }
+  suspend fun fetchFeaturedPodcasts(): Result<List<PodcastSearchResult>> =
+    withContext(Dispatchers.IO) {
+      val ids = FEATURED_ITUNES_IDS.joinToString(",")
+      fetchPodcastList("https://itunes.apple.com/lookup?id=$ids").map { live ->
+        if (live.isEmpty()) {
+          featuredPodcasts
+        } else {
+          // Keep Android Developers Backstage first alongside the live iTunes Lookup feeds
+          listOf(featuredPodcasts.first()) + live
+        }
+      }
+    }
+
+  private fun fetchPodcastList(url: String): Result<List<PodcastSearchResult>> =
+    runCatching {
+      val request = Request.Builder().url(url).get().build()
+
+      client.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) {
+          throw IOException("iTunes API failed with HTTP ${response.code}")
+        }
+        val body = response.body?.string().orEmpty()
+        val parsed = json.decodeFromString<ItunesSearchResponse>(body)
+        parsed.results.mapNotNull { dto ->
+          val feedUrl = dto.feedUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+          PodcastSearchResult(
+            feedUrl = feedUrl,
+            title = dto.collectionName ?: dto.trackName ?: "Untitled Podcast",
+            author = dto.artistName ?: "Unknown Author",
+            artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100 ?: "",
+            genre = dto.primaryGenreName ?: "",
+            episodeCount = dto.trackCount,
+          )
         }
       }
     }
 
   companion object {
+    private val FEATURED_ITUNES_IDS =
+      listOf(
+        "1200361736", // The Daily
+        "1474429475", // Waveform: The MKBHD Podcast
+        "290783428", // Planet Money
+        "394775318", // 99% Invisible
+        "1296350485", // Darknet Diaries
+        "1545953110", // Huberman Lab
+      )
+
     val featuredPodcasts: List<PodcastSearchResult> =
       listOf(
         PodcastSearchResult(
@@ -75,39 +100,52 @@ class ItunesSearchService(
           genre = "Technology",
         ),
         PodcastSearchResult(
-          feedUrl = "https://feeds.simplecast.com/54nAGcIl",
+          feedUrl = "https://feeds.simplecast.com/Sl5CSM3S",
           title = "The Daily",
           author = "The New York Times",
-          artworkUrl = "",
-          genre = "News",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/ab/64/66/ab6466a9-9a7d-e20e-7a3d-bc5be37d29ce/mza_15084852813176276273.jpg/600x600bb.jpg",
+          genre = "Daily News",
         ),
         PodcastSearchResult(
-          feedUrl = "https://feeds.megaphone.fm/VMP5705694065",
+          feedUrl = "https://feeds.megaphone.fm/STU4418364045",
           title = "Waveform: The MKBHD Podcast",
-          author = "Vox Media Podcast Network",
-          artworkUrl = "",
+          author = "MKBHD",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/92/dd/8e/92dd8eed-43ec-dc47-50ae-c1ec7c0a3353/mza_3861776104886813687.jpg/600x600bb.jpg",
           genre = "Technology",
         ),
         PodcastSearchResult(
           feedUrl = "https://feeds.npr.org/510289/podcast.xml",
           title = "Planet Money",
           author = "NPR",
-          artworkUrl = "",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/85/df/53/85df5334-0fae-28a9-2bc4-b97b81061d0e/mza_10839245066228881011.jpg/600x600bb.jpg",
           genre = "Business",
         ),
         PodcastSearchResult(
           feedUrl = "https://feeds.simplecast.com/BqbsxVfO",
           title = "99% Invisible",
           author = "Roman Mars",
-          artworkUrl = "",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/79/d0/35/79d035ea-9043-b43e-7380-33cd47bd968b/mza_2606971010425550919.jpg/600x600bb.jpg",
           genre = "Design",
         ),
         PodcastSearchResult(
-          feedUrl = "https://feeds.megaphone.fm/darknetdiaries",
+          feedUrl = "https://podcast.darknetdiaries.com",
           title = "Darknet Diaries",
           author = "Jack Rhysider",
-          artworkUrl = "",
-          genre = "True Crime / Tech",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts122/v4/3a/80/a7/3a80a7db-5620-f77b-9935-016e61cc2fbc/mza_9399859904175514567.jpg/600x600bb.jpg",
+          genre = "Technology",
+        ),
+        PodcastSearchResult(
+          feedUrl = "https://feeds.megaphone.fm/hubermanlab",
+          title = "Huberman Lab",
+          author = "Scicomm Media",
+          artworkUrl =
+            "https://is1-ssl.mzstatic.com/image/thumb/Podcasts221/v4/9a/d3/19/9ad31912-0b5a-a16e-2d7c-9fd074698b9c/mza_8994222203629500925.jpg/600x600bb.jpg",
+          genre = "Health & Fitness",
         ),
       )
   }

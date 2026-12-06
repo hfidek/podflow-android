@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,12 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Podcasts
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -35,6 +31,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,17 +78,6 @@ fun LibraryScreen(
           fontWeight = FontWeight.Bold,
         )
       },
-      actions = {
-        if (podcasts.isNotEmpty()) {
-          IconButton(onClick = onRefreshAll, enabled = !isRefreshing) {
-            if (isRefreshing) {
-              CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh feeds")
-            }
-          }
-        }
-      },
     )
 
     if (podcasts.isEmpty()) {
@@ -114,42 +100,48 @@ fun LibraryScreen(
 
       Spacer(modifier = Modifier.height(8.dp))
 
-      if (selectedSection == 0) {
-        LazyVerticalGrid(
-          columns = GridCells.Adaptive(minSize = 152.dp),
-          contentPadding = PaddingValues(16.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          items(podcasts, key = { it.feedUrl }) { podcast ->
-            PodcastGridCard(
-              podcast = podcast,
-              onClick = { onPodcastClick(podcast.feedUrl) },
-            )
+      PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefreshAll,
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        if (selectedSection == 0) {
+          LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            items(podcasts, key = { it.feedUrl }) { podcast ->
+              PodcastGridCard(
+                podcast = podcast,
+                onClick = { onPodcastClick(podcast.feedUrl) },
+              )
+            }
           }
-        }
-      } else {
-        LazyColumn(
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          items(recentEpisodes, key = { it.episode.id }) { item ->
-            val isCurrent = playbackState.currentEpisode?.id == item.episode.id
-            EpisodeRow(
-              episode = item.episode,
-              podcast = item.podcast,
-              isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
-              isCurrentEpisode = isCurrent,
-              showPodcastName = true,
-              onPlayClick = { onPlayEpisode(item.episode, item.podcast.title) },
-              onPlayNextClick = { onPlayNextEpisode(item.episode) },
-              onDownloadClick = { onDownloadEpisode(item.episode, item.podcast) },
-              onCancelDownloadClick = { onCancelDownload(item.episode.id) },
-              onDeleteDownloadClick = { onDeleteDownload(item.episode.id) },
-              onTogglePlayedClick = { onTogglePlayed(item.episode) },
-            )
+        } else {
+          LazyColumn(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            items(recentEpisodes, key = { it.episode.id }) { item ->
+              val isCurrent = playbackState.currentEpisode?.id == item.episode.id
+              EpisodeRow(
+                episode = item.episode,
+                podcast = item.podcast,
+                isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
+                isCurrentEpisode = isCurrent,
+                showPodcastName = true,
+                onPlayClick = { onPlayEpisode(item.episode, item.podcast.title) },
+                onPlayNextClick = { onPlayNextEpisode(item.episode) },
+                onDownloadClick = { onDownloadEpisode(item.episode, item.podcast) },
+                onCancelDownloadClick = { onCancelDownload(item.episode.id) },
+                onDeleteDownloadClick = { onDeleteDownload(item.episode.id) },
+                onTogglePlayedClick = { onTogglePlayed(item.episode) },
+              )
+            }
           }
         }
       }

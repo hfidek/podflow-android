@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.OfflineRetentionMode
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,7 @@ interface PodcastDao {
   @Query("SELECT * FROM podcasts")
   suspend fun getAllPodcasts(): List<PodcastEntity>
 
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  @Upsert
   suspend fun upsertPodcast(podcast: PodcastEntity)
 
   @Query(
@@ -89,7 +90,7 @@ interface PodcastDao {
   @Query("SELECT * FROM episodes ORDER BY publishedAt DESC LIMIT :limit")
   fun observeRecentEpisodes(limit: Int = 60): Flow<List<EpisodeWithPodcast>>
 
-  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  @Upsert
   suspend fun upsertEpisodes(episodes: List<EpisodeEntity>)
 
   @Query(

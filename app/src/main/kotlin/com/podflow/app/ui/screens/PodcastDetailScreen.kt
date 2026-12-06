@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
@@ -49,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -115,13 +115,6 @@ fun PodcastDetailScreen(
         }
       },
       actions = {
-        IconButton(onClick = onRefreshClick, enabled = !isRefreshing) {
-          if (isRefreshing) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-          } else {
-            Icon(Icons.Default.Refresh, contentDescription = "Refresh podcast")
-          }
-        }
         IconButton(onClick = { showSettingsSheet = true }) {
           Icon(
             imageVector = Icons.Default.Settings,
@@ -158,91 +151,97 @@ fun PodcastDetailScreen(
         }
       }
 
-    LazyColumn(
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+    PullToRefreshBox(
+      isRefreshing = isRefreshing,
+      onRefresh = onRefreshClick,
       modifier = Modifier.fillMaxSize(),
     ) {
-      item(key = "header") {
-        PodcastHeaderSection(podcast = podcast)
-      }
-
-      item(key = "episodes_header") {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(
-            text = "Episodes (${visibleEpisodes.size})",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          val activeSummary = buildActiveSettingsTag(podcast)
-          if (activeSummary != null) {
-            Text(
-              text = activeSummary,
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.secondary,
-              fontWeight = FontWeight.Medium,
-            )
-          }
+      LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        item(key = "header") {
+          PodcastHeaderSection(podcast = podcast)
         }
-      }
 
-      if (visibleEpisodes.isEmpty() && episodes.isNotEmpty() && podcast.downloadFilterEnabled) {
-        item(key = "all_filtered_empty") {
-          Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        item(key = "episodes_header") {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Column(
-              modifier = Modifier.padding(20.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Default.FilterAlt,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+            Text(
+              text = "Episodes (${visibleEpisodes.size})",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+            val activeSummary = buildActiveSettingsTag(podcast)
+            if (activeSummary != null) {
               Text(
-                text = "No episodes match your ≥ ${podcast.minDownloadDurationMinutes} min filter",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
+                text = activeSummary,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.Medium,
               )
-              Text(
-                text = "Open the settings menu in the top right to lower or turn off the length filter.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-              )
-              FilledTonalButton(onClick = { showSettingsSheet = true }) {
-                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Open Settings")
-              }
             }
           }
         }
-      } else {
-        items(visibleEpisodes, key = { it.id }) { episode ->
-          val isCurrent = playbackState.currentEpisode?.id == episode.id
-          EpisodeRow(
-            episode = episode,
-            podcast = podcast,
-            isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
-            isCurrentEpisode = isCurrent,
-            showPodcastName = false,
-            onPlayClick = { onPlayEpisode(episode, podcast.title) },
-            onPlayNextClick = { onPlayNextEpisode(episode) },
-            onDownloadClick = { onDownloadEpisode(episode, podcast) },
-            onCancelDownloadClick = { onCancelDownload(episode.id) },
-            onDeleteDownloadClick = { onDeleteDownload(episode.id) },
-            onTogglePlayedClick = { onTogglePlayed(episode) },
-          )
+
+        if (visibleEpisodes.isEmpty() && episodes.isNotEmpty() && podcast.downloadFilterEnabled) {
+          item(key = "all_filtered_empty") {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            ) {
+              Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.FilterAlt,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "No episodes match your ≥ ${podcast.minDownloadDurationMinutes} min filter",
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  textAlign = TextAlign.Center,
+                )
+                Text(
+                  text = "Open the settings menu in the top right to lower or turn off the length filter.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+                FilledTonalButton(onClick = { showSettingsSheet = true }) {
+                  Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("Open Settings")
+                }
+              }
+            }
+          }
+        } else {
+          items(visibleEpisodes, key = { it.id }) { episode ->
+            val isCurrent = playbackState.currentEpisode?.id == episode.id
+            EpisodeRow(
+              episode = episode,
+              podcast = podcast,
+              isCurrentlyPlaying = isCurrent && playbackState.isPlaying,
+              isCurrentEpisode = isCurrent,
+              showPodcastName = false,
+              onPlayClick = { onPlayEpisode(episode, podcast.title) },
+              onPlayNextClick = { onPlayNextEpisode(episode) },
+              onDownloadClick = { onDownloadEpisode(episode, podcast) },
+              onCancelDownloadClick = { onCancelDownload(episode.id) },
+              onDeleteDownloadClick = { onDeleteDownload(episode.id) },
+              onTogglePlayedClick = { onTogglePlayed(episode) },
+            )
+          }
         }
       }
     }

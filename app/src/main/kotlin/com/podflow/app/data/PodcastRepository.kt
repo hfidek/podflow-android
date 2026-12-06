@@ -7,6 +7,7 @@ import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.OfflineRetentionMode
+import com.podflow.app.data.model.ParsedPodcastFeed
 import com.podflow.app.data.model.PodcastSearchResult
 import com.podflow.app.data.model.QueueOrderer
 import com.podflow.app.data.remote.ItunesSearchService
@@ -19,8 +20,14 @@ import kotlinx.coroutines.flow.Flow
 data class RefreshPodcastResult(
   val podcast: PodcastEntity,
   val totalEpisodes: Int,
+  val newEpisodesCount: Int = 0,
   val autoDownloadResult: BatchDownloadResult? = null,
   val prunedDownloadsCount: Int = 0,
+)
+
+data class RefreshAllResult(
+  val refreshedPodcasts: Int,
+  val totalNewEpisodes: Int,
 )
 
 class PodcastRepository(
@@ -64,6 +71,12 @@ class PodcastRepository(
   suspend fun searchPodcasts(query: String): Result<List<PodcastSearchResult>> =
     searchService.searchPodcasts(query)
 
+  suspend fun fetchFeaturedPodcasts(): Result<List<PodcastSearchResult>> =
+    searchService.fetchFeaturedPodcasts()
+
+  suspend fun previewPodcastFeed(feedUrl: String): Result<ParsedPodcastFeed> =
+    rssFeedParser.fetchAndParse(feedUrl)
+
   suspend fun subscribeByFeedUrl(
     feedUrl: String,
     fallbackArtworkUrl: String = "",
@@ -92,9 +105,16 @@ class PodcastRepository(
       dao.upsertPodcast(podcastEntity)
 
       val existingById = dao.getEpisodesForPodcast(feed.feedUrl).associateBy { it.id }
+      val maxExistingPublishedAt = existingById.values.maxOfOrNull { it.publishedAt } ?: 0L
       val mergedEpisodes =
         feed.episodes.map { parsed ->
           val existing = existingById[parsed.id]
+          val recoveredFile =
+            if (existing == null || existing.downloadStatus == DownloadStatus.NOT_DOWNLOADED) {
+              downloadManager.findExistingDownloadedFile(parsed.id)
+            } else {
+              null
+            }
           EpisodeEntity(
             id = parsed.id,
             podcastFeedUrl = feed.feedUrl,
@@ -106,30 +126,51 @@ class PodcastRepository(
             durationSeconds = parsed.durationSeconds,
             playbackPositionMs = existing?.playbackPositionMs ?: 0L,
             isPlayed = existing?.isPlayed ?: false,
-            downloadStatus = existing?.downloadStatus ?: DownloadStatus.NOT_DOWNLOADED,
-            downloadProgress = existing?.downloadProgress ?: 0,
-            localFilePath = existing?.localFilePath,
-            fileSizeBytes = existing?.fileSizeBytes ?: 0L,
+            downloadStatus =
+              when {
+                recoveredFile != null -> DownloadStatus.DOWNLOADED
+                else -> existing?.downloadStatus ?: DownloadStatus.NOT_DOWNLOADED
+              },
+            downloadProgress =
+              when {
+                recoveredFile != null -> 100
+                else -> existing?.downloadProgress ?: 0
+              },
+            localFilePath = recoveredFile?.absolutePath ?: existing?.localFilePath,
+            fileSizeBytes = recoveredFile?.length() ?: existing?.fileSizeBytes ?: 0L,
           )
         }
       dao.upsertEpisodes(mergedEpisodes)
 
-      val prunedCount = downloadManager.enforceRetentionPolicy(podcastEntity)
+      val newEpisodes =
+        if (existingPodcast != null) {
+          mergedEpisodes.filter { ep ->
+            ep.id !in existingById &&
+              (maxExistingPublishedAt == 0L || ep.publishedAt > maxExistingPublishedAt)
+          }
+        } else {
+          emptyList()
+        }
 
+      // Only auto-download genuinely NEW episodes discovered in this RSS refresh;
+      // never re-download existing/older episodes on refresh.
       val autoDownloadResult =
-        if (podcastEntity.autoDownloadEnabled) {
+        if (podcastEntity.autoDownloadEnabled && newEpisodes.isNotEmpty()) {
           downloadManager.downloadMatchingEpisodes(
             podcast = podcastEntity,
-            episodes = mergedEpisodes.sortedByDescending { it.publishedAt },
-            maxToEnqueue = 3,
+            episodes = newEpisodes.sortedByDescending { it.publishedAt },
+            maxToEnqueue = newEpisodes.size.coerceAtMost(5),
           )
         } else {
           null
         }
 
+      val prunedCount = downloadManager.enforceRetentionPolicy(podcastEntity)
+
       RefreshPodcastResult(
         podcast = podcastEntity,
         totalEpisodes = mergedEpisodes.size,
+        newEpisodesCount = newEpisodes.size,
         autoDownloadResult = autoDownloadResult,
         prunedDownloadsCount = prunedCount,
       )
@@ -139,15 +180,20 @@ class PodcastRepository(
   suspend fun refreshPodcast(feedUrl: String): Result<RefreshPodcastResult> =
     subscribeByFeedUrl(feedUrl)
 
-  suspend fun refreshAllPodcasts(): Int {
+  suspend fun refreshAllPodcasts(): RefreshAllResult {
     val podcasts = dao.getAllPodcasts()
     var refreshedCount = 0
+    var totalNewEpisodes = 0
     for (podcast in podcasts) {
-      if (refreshPodcast(podcast.feedUrl).isSuccess) {
+      refreshPodcast(podcast.feedUrl).onSuccess { result ->
         refreshedCount++
+        totalNewEpisodes += result.newEpisodesCount
       }
     }
-    return refreshedCount
+    return RefreshAllResult(
+      refreshedPodcasts = refreshedCount,
+      totalNewEpisodes = totalNewEpisodes,
+    )
   }
 
   suspend fun unsubscribe(feedUrl: String) {

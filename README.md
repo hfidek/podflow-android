@@ -19,6 +19,7 @@ A native Android podcast player built with **Kotlin**, **Jetpack Compose**, **Me
 - `v1.0` — Initial PodFlow Android podcast app with iTunes search, RSS feeds, Media3 player, offline downloads, and inline per-podcast length filter.
 - `v2.0` — Top-right cog Settings sub-menu, hidden filtered-out episodes, per-podcast offline retention (by quantity or days old), and Room v1→v2 database migration.
 - `v3.0` — Persistent Up Next queue with automatic resume on episode switch, slide-right Play Next gesture, Queue tab, Now Playing Up Next preview, and Room v2→v3 database migration.
+- `v3.1` — Discover starter cover art + clickable podcast description preview sheet, pull-down-to-refresh gestures (refreshing one podcast or all podcasts), Room `@Upsert` fix so refresh never re-downloads existing episodes or wipes progress/queue, and 50% drag-and-release Play Next gesture with haptic feedback.
 
 ## Tech Stack
 - Kotlin & Jetpack Compose (Material 3)

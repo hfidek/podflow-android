@@ -200,6 +200,8 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               subscribedFeedUrls = subscribedFeedUrls,
               onQueryChange = { viewModel.updateSearchQuery(it) },
               onSearchSubmit = { viewModel.searchPodcasts() },
+              onPodcastCardClick = { viewModel.openDiscoverPreview(it) },
+              onDismissPreview = { viewModel.dismissDiscoverPreview() },
               onSubscribe = { result ->
                 viewModel.subscribe(
                   feedUrl = result.feedUrl,

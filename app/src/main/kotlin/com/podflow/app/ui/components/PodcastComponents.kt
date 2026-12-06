@@ -1,8 +1,12 @@
 package com.podflow.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,26 +56,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.podflow.app.data.local.EpisodeEntity
@@ -81,6 +89,8 @@ import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.player.PlaybackController
 import com.podflow.app.player.PlaybackUiState
 import com.podflow.app.ui.Formatters
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun PodcastArtwork(
@@ -138,7 +148,6 @@ fun PodcastArtwork(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EpisodeRow(
   episode: EpisodeEntity,
@@ -155,48 +164,108 @@ fun EpisodeRow(
   modifier: Modifier = Modifier,
 ) {
   if (onPlayNextClick != null && !isCurrentEpisode) {
-    val swipeState =
-      rememberSwipeToDismissBoxState(
-        confirmValueChange = { targetValue ->
-          if (targetValue == SwipeToDismissBoxValue.StartToEnd) {
-            onPlayNextClick()
-          }
-          // Snap back so the episode stays in the list after queuing Play Next
-          false
-        },
-      )
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val offsetX = remember(episode.id) { Animatable(0f) }
+    var rowWidthPx by remember(episode.id) { mutableFloatStateOf(0f) }
+    var crossedThresholdInDrag by remember(episode.id) { mutableStateOf(false) }
 
-    SwipeToDismissBox(
-      state = swipeState,
-      enableDismissFromStartToEnd = true,
-      enableDismissFromEndToStart = false,
-      modifier = modifier,
-      backgroundContent = {
+    val thresholdPx = rowWidthPx * 0.50f
+    val isReadyToQueue = thresholdPx > 0f && offsetX.value >= thresholdPx
+
+    Box(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .onSizeChanged { rowWidthPx = it.width.toFloat() }
+          .clip(RoundedCornerShape(14.dp)),
+    ) {
+      // Background revealed as the user pulls the episode row to the right
+      if (offsetX.value > 1f) {
         Surface(
-          color = MaterialTheme.colorScheme.primaryContainer,
+          color =
+            if (isReadyToQueue) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.surfaceVariant,
           shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.fillMaxSize(),
+          modifier = Modifier.matchParentSize(),
         ) {
           Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.QueueMusic,
               contentDescription = "Play Next",
-              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              tint =
+                if (isReadyToQueue) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = "Play Next",
+              text = if (isReadyToQueue) "Release for Play Next" else "Slide to 50% for Play Next",
               style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              fontWeight = if (isReadyToQueue) FontWeight.Bold else FontWeight.Medium,
+              color =
+                if (isReadyToQueue) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
-      },
-      content = {
+      }
+
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+            .pointerInput(episode.id, onPlayNextClick) {
+              detectHorizontalDragGestures(
+                onDragStart = { crossedThresholdInDrag = false },
+                onHorizontalDrag = { change, dragAmount ->
+                  val maxDrag = (rowWidthPx * 0.68f).coerceAtLeast(1f)
+                  val current = offsetX.value
+                  val target = (current + dragAmount).coerceIn(0f, maxDrag)
+                  if (current > 0f || dragAmount > 0f) {
+                    change.consume()
+                    val threshold = rowWidthPx * 0.50f
+                    if (threshold > 0f && !crossedThresholdInDrag && target >= threshold) {
+                      crossedThresholdInDrag = true
+                      haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    } else if (threshold > 0f && crossedThresholdInDrag && target < threshold) {
+                      crossedThresholdInDrag = false
+                    }
+                    scope.launch { offsetX.snapTo(target) }
+                  }
+                },
+                onDragEnd = {
+                  val threshold = rowWidthPx * 0.50f
+                  val shouldQueue = threshold > 0f && offsetX.value >= threshold
+                  crossedThresholdInDrag = false
+                  if (shouldQueue) {
+                    onPlayNextClick()
+                  }
+                  scope.launch {
+                    offsetX.animateTo(
+                      targetValue = 0f,
+                      animationSpec =
+                        spring(
+                          dampingRatio = Spring.DampingRatioMediumBouncy,
+                          stiffness = Spring.StiffnessMedium,
+                        ),
+                    )
+                  }
+                },
+                onDragCancel = {
+                  crossedThresholdInDrag = false
+                  scope.launch {
+                    offsetX.animateTo(
+                      targetValue = 0f,
+                      animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    )
+                  }
+                },
+              )
+            },
+      ) {
         EpisodeRowContent(
           episode = episode,
           podcast = podcast,
@@ -210,8 +279,8 @@ fun EpisodeRow(
           onDeleteDownloadClick = onDeleteDownloadClick,
           onTogglePlayedClick = onTogglePlayedClick,
         )
-      },
-    )
+      }
+    }
   } else {
     EpisodeRowContent(
       episode = episode,

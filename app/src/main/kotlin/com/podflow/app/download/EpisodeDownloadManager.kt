@@ -206,6 +206,12 @@ class EpisodeDownloadManager(
     }
   }
 
+  fun findExistingDownloadedFile(episodeId: String): File? {
+    val dir = File(context.filesDir, EpisodeDownloadWorker.DOWNLOADS_FOLDER)
+    val file = File(dir, "$episodeId.audio")
+    return if (file.exists() && file.length() > 0L) file else null
+  }
+
   private suspend fun deleteLocalFiles(episodeId: String, localFilePath: String?) =
     withContext(Dispatchers.IO) {
       localFilePath?.let { runCatching { File(it).delete() } }

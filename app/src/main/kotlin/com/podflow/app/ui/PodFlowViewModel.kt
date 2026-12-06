@@ -11,6 +11,7 @@ import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.OfflineRetentionMode
+import com.podflow.app.data.model.ParsedPodcastFeed
 import com.podflow.app.data.model.PodcastSearchResult
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.download.DownloadRequestResult
@@ -35,6 +36,13 @@ data class PendingFilterOverride(
   val eligibility: DownloadFilterPolicy.Eligibility,
 )
 
+data class DiscoverPreviewState(
+  val podcast: PodcastSearchResult,
+  val isLoading: Boolean = true,
+  val parsedFeed: ParsedPodcastFeed? = null,
+  val errorMessage: String? = null,
+)
+
 data class DiscoverUiState(
   val query: String = "",
   val isSearching: Boolean = false,
@@ -42,6 +50,7 @@ data class DiscoverUiState(
   val featured: List<PodcastSearchResult> = ItunesSearchService.featuredPodcasts,
   val subscribingFeedUrls: Set<String> = emptySet(),
   val errorMessage: String? = null,
+  val preview: DiscoverPreviewState? = null,
 )
 
 class PodFlowViewModel(
@@ -92,10 +101,70 @@ class PodFlowViewModel(
   private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
   val messages = _messages.asSharedFlow()
 
+  private val previewCache = mutableMapOf<String, ParsedPodcastFeed>()
+
   init {
     viewModelScope.launch {
       runCatching { playbackController.ensureConnected() }
     }
+    viewModelScope.launch {
+      repository.fetchFeaturedPodcasts().onSuccess { liveFeatured ->
+        if (liveFeatured.isNotEmpty()) {
+          _discoverState.update { it.copy(featured = liveFeatured) }
+        }
+      }
+    }
+  }
+
+  fun openDiscoverPreview(podcast: PodcastSearchResult) {
+    val cached = previewCache[podcast.feedUrl]
+    if (cached != null) {
+      _discoverState.update {
+        it.copy(preview = DiscoverPreviewState(podcast = podcast, isLoading = false, parsedFeed = cached))
+      }
+      return
+    }
+
+    _discoverState.update {
+      it.copy(preview = DiscoverPreviewState(podcast = podcast, isLoading = true))
+    }
+
+    viewModelScope.launch {
+      repository
+        .previewPodcastFeed(podcast.feedUrl)
+        .onSuccess { feed ->
+          previewCache[podcast.feedUrl] = feed
+          _discoverState.update { current ->
+            if (current.preview?.podcast?.feedUrl == podcast.feedUrl) {
+              current.copy(
+                preview = DiscoverPreviewState(podcast = podcast, isLoading = false, parsedFeed = feed)
+              )
+            } else {
+              current
+            }
+          }
+        }
+        .onFailure { err ->
+          _discoverState.update { current ->
+            if (current.preview?.podcast?.feedUrl == podcast.feedUrl) {
+              current.copy(
+                preview =
+                  DiscoverPreviewState(
+                    podcast = podcast,
+                    isLoading = false,
+                    errorMessage = err.localizedMessage ?: "Couldn't load podcast description",
+                  )
+              )
+            } else {
+              current
+            }
+          }
+        }
+    }
+  }
+
+  fun dismissDiscoverPreview() {
+    _discoverState.update { it.copy(preview = null) }
   }
 
   fun observePodcast(feedUrl: String): Flow<PodcastEntity?> = repository.observePodcast(feedUrl)
@@ -152,11 +221,16 @@ class PodFlowViewModel(
     if (_isRefreshing.value) return
     viewModelScope.launch {
       _isRefreshing.value = true
-      val count = repository.refreshAllPodcasts()
+      val result = repository.refreshAllPodcasts()
       _isRefreshing.value = false
-      _messages.tryEmit(
-        if (count > 0) "Refreshed $count podcast${if (count == 1) "" else "s"}" else "No podcasts to refresh"
-      )
+      val msg =
+        when {
+          result.refreshedPodcasts == 0 -> "No podcasts to refresh"
+          result.totalNewEpisodes > 0 ->
+            "Refreshed ${result.refreshedPodcasts} podcast${if (result.refreshedPodcasts == 1) "" else "s"} • ${result.totalNewEpisodes} new episode${if (result.totalNewEpisodes == 1) "" else "s"}"
+          else -> "All podcasts up to date"
+        }
+      _messages.tryEmit(msg)
     }
   }
 
@@ -167,16 +241,18 @@ class PodFlowViewModel(
       repository
         .refreshPodcast(feedUrl)
         .onSuccess { result ->
-          val extras = buildList {
-            result.autoDownloadResult?.takeIf { it.enqueuedCount > 0 }?.let {
-              add("Auto-downloading ${it.enqueuedCount}")
+          val msg =
+            when {
+              result.newEpisodesCount > 0 -> {
+                val autoInfo =
+                  result.autoDownloadResult?.takeIf { it.enqueuedCount > 0 }?.let {
+                    " • Downloading ${it.enqueuedCount}"
+                  }.orEmpty()
+                "${result.newEpisodesCount} new episode${if (result.newEpisodesCount == 1) "" else "s"}$autoInfo"
+              }
+              else -> "${result.podcast.title} is up to date"
             }
-            if (result.prunedDownloadsCount > 0) {
-              add("Cleaned ${result.prunedDownloadsCount} old offline")
-            }
-          }
-          val suffix = if (extras.isNotEmpty()) " • ${extras.joinToString(" • ")}" else ""
-          _messages.tryEmit("Updated ${result.podcast.title}$suffix")
+          _messages.tryEmit(msg)
         }
         .onFailure { err ->
           _messages.tryEmit(err.localizedMessage ?: "Refresh failed")
@@ -302,7 +378,7 @@ class PodFlowViewModel(
           playbackState.value.positionMs < playbackState.value.durationMs - 15_000L)
     playbackController.playEpisode(episode, podcastTitle)
     if (switchingFromDifferentUnfinished) {
-      _messages.tryEmit("Queued \"${previous!!.title}\" to resume next")
+      _messages.tryEmit("Queued \"${previous.title}\" to resume next")
     }
   }
 
