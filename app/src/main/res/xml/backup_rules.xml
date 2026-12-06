@@ -1,13 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Include Room database, global settings, and listening stats -->
+    <include domain="database" path="podflow.db" />
+    <include domain="sharedpref" path="podflow_global_settings.xml" />
+    <include domain="sharedpref" path="podflow_stats_backup_prefs.xml" />
+    <!-- Exclude large downloaded audio files from Android Auto Backup -->
+    <exclude domain="file" path="podcast_downloads/" />
 </full-backup-content>

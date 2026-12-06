@@ -13,6 +13,8 @@ import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.QueueOrderer
 import com.podflow.app.download.EpisodeDownloadManager
+import com.podflow.app.widget.PodcastWidgetUpdater
+import com.podflow.app.widget.WidgetPlaybackSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -316,6 +318,22 @@ class PlaybackController(
         episodeId = episode.id,
         positionMs = if (reachedEnd) durationMs else positionMs,
         isPlayed = reachedEnd,
+      )
+      val hasUpNext = dao.getQueueEpisodeIds().isNotEmpty()
+      val state = _uiState.value
+      PodcastWidgetUpdater.updateAllWidgetsAsync(
+        context = context,
+        snapshot =
+          WidgetPlaybackSnapshot(
+            episodeId = episode.id,
+            episodeTitle = episode.title,
+            podcastTitle = state.currentPodcastTitle,
+            artworkUrl = episode.artworkUrl,
+            isPlaying = state.isPlaying && !reachedEnd,
+            positionMs = if (reachedEnd) durationMs else positionMs,
+            durationMs = durationMs,
+            hasUpNext = hasUpNext,
+          ),
       )
     }
   }

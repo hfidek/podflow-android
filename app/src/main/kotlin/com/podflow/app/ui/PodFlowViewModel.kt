@@ -10,9 +10,12 @@ import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.data.model.DownloadFilterPolicy
+import com.podflow.app.data.model.GlobalListeningStats
+import com.podflow.app.data.model.GlobalPodcastSettings
 import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.ParsedPodcastFeed
 import com.podflow.app.data.model.PodcastSearchResult
+import com.podflow.app.data.model.PodcastSettingsResolver
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.download.DownloadRequestResult
 import com.podflow.app.player.PlaybackController
@@ -24,7 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,24 +61,38 @@ class PodFlowViewModel(
   val playbackController: PlaybackController,
 ) : ViewModel() {
 
+  val globalSettings: StateFlow<GlobalPodcastSettings> = repository.globalSettings
+  val linkedBackupUri: StateFlow<String?> = repository.linkedBackupUri
+  val lastBackupTimeMs: StateFlow<Long> = repository.lastBackupTimeMs
+
+  val listeningStats: StateFlow<GlobalListeningStats> =
+    repository
+      .observeListeningStats()
+      .stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        GlobalListeningStats(0L, 0L, 0L, 0, emptyList()),
+      )
+
+  private val _isBackupBusy = MutableStateFlow(false)
+  val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
   val subscribedPodcasts: StateFlow<List<PodcastEntity>> =
     repository
       .observeSubscribedPodcasts()
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val recentEpisodes: StateFlow<List<EpisodeWithPodcast>> =
-    repository
-      .observeRecentEpisodes()
-      .map { list ->
-        list.filter { item ->
-          DownloadFilterPolicy.isEligible(
-            episodeDurationSeconds = item.episode.durationSeconds,
-            filterEnabled = item.podcast.downloadFilterEnabled,
-            minDurationMinutes = item.podcast.minDownloadDurationMinutes,
-          )
-        }
+    combine(repository.observeRecentEpisodes(), repository.globalSettings) { list, global ->
+      list.filter { item ->
+        val effective = PodcastSettingsResolver.resolve(item.podcast, global)
+        DownloadFilterPolicy.isEligible(
+          episodeDurationSeconds = item.episode.durationSeconds,
+          filterEnabled = effective.downloadFilterEnabled,
+          minDurationMinutes = effective.minDownloadDurationMinutes,
+        )
       }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val downloadedEpisodes: StateFlow<List<EpisodeWithPodcast>> =
     repository
@@ -269,8 +286,43 @@ class PodFlowViewModel(
     }
   }
 
+  fun saveGlobalSettings(
+    settings: GlobalPodcastSettings,
+    downloadMatchingNow: Boolean = false,
+  ) {
+    viewModelScope.launch {
+      val prunedCount =
+        repository.updateGlobalSettings(
+          settings = settings,
+          protectedEpisodeId = playbackState.value.currentEpisode?.id,
+        )
+      if (downloadMatchingNow) {
+        val batch = repository.downloadMatchingForGlobalPodcasts()
+        val parts = buildList {
+          add("Global settings saved")
+          if (batch.enqueuedCount > 0) {
+            add("Queued ${batch.enqueuedCount} episode${if (batch.enqueuedCount == 1) "" else "s"}")
+          }
+          if (prunedCount > 0) {
+            add("Removed $prunedCount old offline")
+          }
+        }
+        _messages.tryEmit(parts.joinToString(" • "))
+      } else {
+        val parts = buildList {
+          add("Global settings saved")
+          if (prunedCount > 0) {
+            add("Removed $prunedCount old offline episode${if (prunedCount == 1) "" else "s"}")
+          }
+        }
+        _messages.tryEmit(parts.joinToString(" • "))
+      }
+    }
+  }
+
   fun savePodcastSettings(
     feedUrl: String,
+    useCustomSettings: Boolean,
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
@@ -283,6 +335,7 @@ class PodFlowViewModel(
       val prunedCount =
         repository.updatePodcastDownloadSettings(
           feedUrl = feedUrl,
+          useCustomSettings = useCustomSettings,
           filterEnabled = filterEnabled,
           minDurationMinutes = minDurationMinutes,
           autoDownloadEnabled = autoDownloadEnabled,
@@ -295,7 +348,7 @@ class PodFlowViewModel(
       if (downloadMatchingNow) {
         val batch = repository.downloadMatchingEpisodesForPodcast(feedUrl)
         val parts = buildList {
-          add("Settings saved")
+          add(if (useCustomSettings) "Custom settings saved" else "Using global settings")
           if (batch.enqueuedCount > 0) {
             add("Queued ${batch.enqueuedCount} episode${if (batch.enqueuedCount == 1) "" else "s"}")
           }
@@ -306,7 +359,7 @@ class PodFlowViewModel(
         _messages.tryEmit(parts.joinToString(" • "))
       } else {
         val parts = buildList {
-          add("Podcast settings saved")
+          add(if (useCustomSettings) "Custom podcast settings saved" else "Reset to global settings")
           if (prunedCount > 0) {
             add("Removed $prunedCount old offline episode${if (prunedCount == 1) "" else "s"}")
           }
@@ -415,6 +468,56 @@ class PodFlowViewModel(
 
   fun skipToNextInQueue() {
     playbackController.skipToNextInQueue()
+  }
+
+  fun exportBackupToWriter(
+    uriString: String,
+    writeText: suspend (String) -> Unit,
+  ) {
+    if (_isBackupBusy.value) return
+    viewModelScope.launch {
+      _isBackupBusy.value = true
+      runCatching {
+        val json = repository.exportBackupJson()
+        writeText(json)
+        repository.recordLinkedBackupUri(uriString)
+      }
+        .onSuccess {
+          _messages.tryEmit("Backup saved to cloud storage")
+        }
+        .onFailure { err ->
+          _messages.tryEmit(err.localizedMessage ?: "Failed to save backup")
+        }
+      _isBackupBusy.value = false
+    }
+  }
+
+  fun restoreBackupFromReader(
+    readText: suspend () -> String,
+  ) {
+    if (_isBackupBusy.value) return
+    viewModelScope.launch {
+      _isBackupBusy.value = true
+      runCatching {
+        val raw = readText()
+        repository.restoreFromBackupJson(raw).getOrThrow()
+      }
+        .onSuccess { summary ->
+          val msg =
+            "Restored ${summary.podcastsRestored} podcast${if (summary.podcastsRestored == 1) "" else "s"}" +
+              (if (summary.customOverridesRestored > 0) " (${summary.customOverridesRestored} custom)" else "") +
+              " & ${summary.progressRestored} progress item${if (summary.progressRestored == 1) "" else "s"}"
+          _messages.tryEmit(msg)
+        }
+        .onFailure { err ->
+          _messages.tryEmit(err.localizedMessage ?: "Failed to restore backup file")
+        }
+      _isBackupBusy.value = false
+    }
+  }
+
+  fun emitMessage(message: String) {
+    _messages.tryEmit(message)
   }
 
   companion object {

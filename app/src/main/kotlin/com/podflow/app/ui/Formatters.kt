@@ -17,6 +17,30 @@ object Formatters {
     }
   }
 
+  fun formatListeningDurationMs(millis: Long): String {
+    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val secs = totalSeconds % 60L
+    return when {
+      hours > 0L -> "${hours}h ${minutes}m"
+      minutes > 0L -> "${minutes}m"
+      secs > 0L -> "${secs}s"
+      else -> "0m"
+    }
+  }
+
+  fun formatHoursDecimal(millis: Long): String {
+    val hours = millis.coerceAtLeast(0L) / 3_600_000.0
+    return if (hours >= 10.0) {
+      String.format(Locale.US, "%.1f hrs", hours)
+    } else if (hours >= 0.1) {
+      String.format(Locale.US, "%.2f hrs", hours)
+    } else {
+      formatListeningDurationMs(millis)
+    }
+  }
+
   fun formatTimestampMs(millis: Long): String {
     val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
     val hours = totalSeconds / 3600L
@@ -32,6 +56,12 @@ object Formatters {
   fun formatDate(epochMillis: Long): String {
     if (epochMillis <= 0L) return ""
     val formatter = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+    return formatter.format(Date(epochMillis))
+  }
+
+  fun formatDateTime(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    val formatter = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault())
     return formatter.format(Date(epochMillis))
   }
 

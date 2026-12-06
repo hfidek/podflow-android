@@ -12,8 +12,10 @@ import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.GlobalSettingsStore
 import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.OfflineRetentionPolicy
+import com.podflow.app.data.model.PodcastSettingsResolver
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,6 +41,7 @@ data class BatchDownloadResult(
 class EpisodeDownloadManager(
   private val context: Context,
   private val dao: PodcastDao,
+  private val globalSettingsStore: GlobalSettingsStore = GlobalSettingsStore(context),
 ) {
   private val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
 
@@ -51,16 +54,18 @@ class EpisodeDownloadManager(
       return DownloadRequestResult.AlreadyDownloaded
     }
 
+    val effective = PodcastSettingsResolver.resolve(podcast, globalSettingsStore.current())
+
     if (!bypassDurationFilter) {
       val eligibility =
         DownloadFilterPolicy.evaluate(
           episodeDurationSeconds = episode.durationSeconds,
-          filterEnabled = podcast.downloadFilterEnabled,
-          minDurationMinutes = podcast.minDownloadDurationMinutes,
+          filterEnabled = effective.downloadFilterEnabled,
+          minDurationMinutes = effective.minDownloadDurationMinutes,
         )
       if (eligibility != DownloadFilterPolicy.Eligibility.ELIGIBLE) {
         return DownloadRequestResult.BlockedByDurationFilter(
-          minDurationMinutes = podcast.minDownloadDurationMinutes,
+          minDurationMinutes = effective.minDownloadDurationMinutes,
           eligibility = eligibility,
         )
       }
@@ -95,20 +100,21 @@ class EpisodeDownloadManager(
     episodes: List<EpisodeEntity>,
     maxToEnqueue: Int = 5,
   ): BatchDownloadResult {
+    val effective = PodcastSettingsResolver.resolve(podcast, globalSettingsStore.current())
     val sortedEpisodes = episodes.sortedByDescending { it.publishedAt }
     val limit =
-      if (podcast.retentionMode == OfflineRetentionMode.BY_QUANTITY) {
+      if (effective.retentionMode == OfflineRetentionMode.BY_QUANTITY) {
         val activeCount =
           sortedEpisodes.count {
             (it.downloadStatus == DownloadStatus.DOWNLOADED && hasLocalFile(it)) ||
               it.downloadStatus == DownloadStatus.DOWNLOADING ||
               it.downloadStatus == DownloadStatus.QUEUED
           }
-        (podcast.retentionMaxCount.coerceAtLeast(1) - activeCount).coerceAtLeast(0)
+        (effective.retentionMaxCount.coerceAtLeast(1) - activeCount).coerceAtLeast(0)
       } else {
         OfflineRetentionPolicy.maxBatchDownloadCount(
-          mode = podcast.retentionMode,
-          maxCount = podcast.retentionMaxCount,
+          mode = effective.retentionMode,
+          maxCount = effective.retentionMaxCount,
           defaultLimit = maxToEnqueue,
         )
       }
@@ -128,8 +134,8 @@ class EpisodeDownloadManager(
       if (
         !OfflineRetentionPolicy.isWithinRetentionAge(
           episodePublishedAt = episode.publishedAt,
-          mode = podcast.retentionMode,
-          maxDays = podcast.retentionMaxDays,
+          mode = effective.retentionMode,
+          maxDays = effective.retentionMaxDays,
           nowMillis = now,
         )
       ) {
@@ -169,14 +175,15 @@ class EpisodeDownloadManager(
     podcast: PodcastEntity,
     protectedEpisodeId: String? = null,
   ): Int {
-    if (podcast.retentionMode == OfflineRetentionMode.UNLIMITED) return 0
+    val effective = PodcastSettingsResolver.resolve(podcast, globalSettingsStore.current())
+    if (effective.retentionMode == OfflineRetentionMode.UNLIMITED) return 0
     val episodes = dao.getEpisodesForPodcast(podcast.feedUrl)
     val toPrune =
       OfflineRetentionPolicy.episodesToPrune(
         episodes = episodes,
-        mode = podcast.retentionMode,
-        maxCount = podcast.retentionMaxCount,
-        maxDays = podcast.retentionMaxDays,
+        mode = effective.retentionMode,
+        maxCount = effective.retentionMaxCount,
+        maxDays = effective.retentionMaxDays,
         protectedEpisodeId = protectedEpisodeId,
       )
     for (episode in toPrune) {

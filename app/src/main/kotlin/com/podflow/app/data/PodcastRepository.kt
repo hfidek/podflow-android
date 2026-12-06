@@ -1,21 +1,34 @@
 package com.podflow.app.data
 
+import com.podflow.app.data.backup.BackupRestoreSummary
+import com.podflow.app.data.backup.PodFlowBackupCodec
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
+import com.podflow.app.data.model.ArchivedStats
 import com.podflow.app.data.model.DownloadStatus
+import com.podflow.app.data.model.GlobalListeningStats
+import com.podflow.app.data.model.GlobalPodcastSettings
+import com.podflow.app.data.model.GlobalSettingsStore
+import com.podflow.app.data.model.ListeningStatsAggregator
 import com.podflow.app.data.model.OfflineRetentionMode
 import com.podflow.app.data.model.ParsedPodcastFeed
 import com.podflow.app.data.model.PodcastSearchResult
+import com.podflow.app.data.model.PodcastSettingsResolver
 import com.podflow.app.data.model.QueueOrderer
+import com.podflow.app.data.model.StatsAndBackupPrefs
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.data.remote.RssFeedParser
 import com.podflow.app.download.BatchDownloadResult
 import com.podflow.app.download.DownloadRequestResult
 import com.podflow.app.download.EpisodeDownloadManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
 
 data class RefreshPodcastResult(
   val podcast: PodcastEntity,
@@ -35,7 +48,13 @@ class PodcastRepository(
   private val searchService: ItunesSearchService,
   private val rssFeedParser: RssFeedParser,
   private val downloadManager: EpisodeDownloadManager,
+  private val globalSettingsStore: GlobalSettingsStore,
+  private val statsAndBackupPrefs: StatsAndBackupPrefs,
 ) {
+  val globalSettings: StateFlow<GlobalPodcastSettings> = globalSettingsStore.settings
+  val linkedBackupUri: StateFlow<String?> = statsAndBackupPrefs.linkedBackupUri
+  val lastBackupTimeMs: StateFlow<Long> = statsAndBackupPrefs.lastBackupTimeMs
+
   fun observeSubscribedPodcasts(): Flow<List<PodcastEntity>> = dao.observePodcasts()
 
   fun observePodcast(feedUrl: String): Flow<PodcastEntity?> = dao.observePodcast(feedUrl)
@@ -47,6 +66,19 @@ class PodcastRepository(
   fun observeDownloads(): Flow<List<EpisodeWithPodcast>> = dao.observeDownloads()
 
   fun observeQueue(): Flow<List<QueueItemWithEpisode>> = dao.observeQueue()
+
+  fun observeListeningStats(): Flow<GlobalListeningStats> =
+    combine(
+      dao.observePodcasts(),
+      dao.observeCompletedEpisodeCount(),
+      statsAndBackupPrefs.archivedStats,
+    ) { podcasts, completedCount, archived ->
+      ListeningStatsAggregator.aggregate(
+        podcasts = podcasts,
+        completedEpisodesCount = completedCount,
+        archived = archived,
+      )
+    }
 
   suspend fun enqueuePlayNext(episodeId: String, currentlyPlayingEpisodeId: String?) {
     val current = dao.getQueueEpisodeIds()
@@ -101,6 +133,10 @@ class PodcastRepository(
           retentionMode = existingPodcast?.retentionMode ?: OfflineRetentionMode.UNLIMITED,
           retentionMaxCount = existingPodcast?.retentionMaxCount ?: 5,
           retentionMaxDays = existingPodcast?.retentionMaxDays ?: 30,
+          useCustomSettings = existingPodcast?.useCustomSettings ?: false,
+          listeningTimeMs = existingPodcast?.listeningTimeMs ?: 0L,
+          timeSavedSkippingMs = existingPodcast?.timeSavedSkippingMs ?: 0L,
+          timeSavedSpeedMs = existingPodcast?.timeSavedSpeedMs ?: 0L,
         )
       dao.upsertPodcast(podcastEntity)
 
@@ -143,7 +179,7 @@ class PodcastRepository(
       dao.upsertEpisodes(mergedEpisodes)
 
       val newEpisodes =
-        if (existingPodcast != null) {
+        if (existingPodcast != null && existingPodcast.lastRefreshedAt > 0L) {
           mergedEpisodes.filter { ep ->
             ep.id !in existingById &&
               (maxExistingPublishedAt == 0L || ep.publishedAt > maxExistingPublishedAt)
@@ -152,10 +188,10 @@ class PodcastRepository(
           emptyList()
         }
 
-      // Only auto-download genuinely NEW episodes discovered in this RSS refresh;
-      // never re-download existing/older episodes on refresh.
+      val effective = PodcastSettingsResolver.resolve(podcastEntity, globalSettingsStore.current())
+
       val autoDownloadResult =
-        if (podcastEntity.autoDownloadEnabled && newEpisodes.isNotEmpty()) {
+        if (effective.autoDownloadEnabled && newEpisodes.isNotEmpty()) {
           downloadManager.downloadMatchingEpisodes(
             podcast = podcastEntity,
             episodes = newEpisodes.sortedByDescending { it.publishedAt },
@@ -197,12 +233,130 @@ class PodcastRepository(
   }
 
   suspend fun unsubscribe(feedUrl: String) {
+    // Archive this podcast's stats so global lifetime stats are preserved
+    dao.getPodcast(feedUrl)?.let { pod ->
+      statsAndBackupPrefs.addToArchived(
+        listeningMs = pod.listeningTimeMs,
+        skipSavedMs = pod.timeSavedSkippingMs,
+        speedSavedMs = pod.timeSavedSpeedMs,
+      )
+    }
     downloadManager.deleteAllForPodcast(feedUrl)
     dao.deletePodcast(feedUrl)
   }
 
+  suspend fun exportBackupJson(): String =
+    withContext(Dispatchers.IO) {
+      val podcasts = dao.getAllPodcasts()
+      val progressEpisodes = dao.getEpisodesWithProgress()
+      val queueIds = dao.getQueueEpisodeIds()
+      PodFlowBackupCodec.encode(
+        globalSettings = globalSettingsStore.current(),
+        archivedStats = statsAndBackupPrefs.currentArchived(),
+        podcasts = podcasts,
+        episodesWithProgress = progressEpisodes,
+        queueEpisodeIds = queueIds,
+      )
+    }
+
+  suspend fun restoreFromBackupJson(rawJson: String): Result<BackupRestoreSummary> =
+    withContext(Dispatchers.IO) {
+      PodFlowBackupCodec.decode(rawJson).map { backup ->
+        val now = System.currentTimeMillis()
+        globalSettingsStore.update(PodFlowBackupCodec.toGlobalSettings(backup.globalSettings))
+        statsAndBackupPrefs.setArchived(PodFlowBackupCodec.toArchivedStats(backup.archivedStats))
+
+        var customOverrides = 0
+        for (podDto in backup.podcasts) {
+          val entity = PodFlowBackupCodec.toPodcastEntity(podDto, now)
+          if (entity.useCustomSettings) customOverrides++
+          dao.upsertPodcast(entity)
+        }
+
+        // Fetch RSS episodes for every restored podcast so the library is populated right away
+        var feedsRefreshed = 0
+        for (podDto in backup.podcasts) {
+          if (subscribeByFeedUrl(podDto.feedUrl, podDto.artworkUrl).isSuccess) {
+            feedsRefreshed++
+          }
+        }
+
+        // Re-apply saved episode playback positions and played states
+        var progressRestored = 0
+        for (prog in backup.episodeProgress) {
+          val existing = dao.getEpisode(prog.episodeId)
+          if (existing != null) {
+            dao.updatePlaybackProgress(
+              episodeId = prog.episodeId,
+              positionMs = prog.playbackPositionMs.coerceAtLeast(0L),
+              isPlayed = prog.isPlayed,
+            )
+            progressRestored++
+          }
+        }
+
+        // Restore Up Next queue for episodes present in the database
+        val validQueueIds = backup.queueEpisodeIds.filter { dao.getEpisode(it) != null }
+        if (validQueueIds.isNotEmpty()) {
+          dao.replaceQueue(validQueueIds)
+        }
+
+        BackupRestoreSummary(
+          podcastsRestored = backup.podcasts.size,
+          customOverridesRestored = customOverrides,
+          progressRestored = progressRestored,
+          feedsRefreshed = feedsRefreshed,
+        )
+      }
+    }
+
+  fun recordLinkedBackupUri(uriString: String?) {
+    statsAndBackupPrefs.setLinkedBackup(uriString)
+  }
+
+  suspend fun updateGlobalSettings(
+    settings: GlobalPodcastSettings,
+    protectedEpisodeId: String? = null,
+  ): Int {
+    globalSettingsStore.update(settings)
+    var totalPruned = 0
+    val podcasts = dao.getAllPodcasts().filter { !it.useCustomSettings }
+    for (podcast in podcasts) {
+      totalPruned += downloadManager.enforceRetentionPolicy(podcast, protectedEpisodeId)
+    }
+    return totalPruned
+  }
+
+  suspend fun downloadMatchingForGlobalPodcasts(maxPerPodcast: Int = 3): BatchDownloadResult {
+    val podcasts = dao.getAllPodcasts().filter { !it.useCustomSettings }
+    var enqueued = 0
+    var skippedShort = 0
+    var skippedUnknown = 0
+    var skippedOld = 0
+    for (podcast in podcasts) {
+      val episodes = dao.getEpisodesForPodcast(podcast.feedUrl)
+      val batch =
+        downloadManager.downloadMatchingEpisodes(
+          podcast = podcast,
+          episodes = episodes,
+          maxToEnqueue = maxPerPodcast,
+        )
+      enqueued += batch.enqueuedCount
+      skippedShort += batch.skippedTooShortCount
+      skippedUnknown += batch.skippedUnknownDurationCount
+      skippedOld += batch.skippedTooOldCount
+    }
+    return BatchDownloadResult(
+      enqueuedCount = enqueued,
+      skippedTooShortCount = skippedShort,
+      skippedUnknownDurationCount = skippedUnknown,
+      skippedTooOldCount = skippedOld,
+    )
+  }
+
   suspend fun updatePodcastDownloadSettings(
     feedUrl: String,
+    useCustomSettings: Boolean,
     filterEnabled: Boolean,
     minDurationMinutes: Int,
     autoDownloadEnabled: Boolean,
@@ -223,6 +377,7 @@ class PodcastRepository(
       retentionMode = retentionMode,
       retentionMaxCount = clampedCount,
       retentionMaxDays = clampedDays,
+      useCustomSettings = useCustomSettings,
     )
 
     val updatedPodcast = dao.getPodcast(feedUrl) ?: return 0

@@ -3,7 +3,10 @@ package com.podflow.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -52,6 +55,11 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
   val downloads by viewModel.downloadedEpisodes.collectAsStateWithLifecycle()
   val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
+  val globalSettings by viewModel.globalSettings.collectAsStateWithLifecycle()
+  val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
+  val linkedBackupUri by viewModel.linkedBackupUri.collectAsStateWithLifecycle()
+  val lastBackupTimeMs by viewModel.lastBackupTimeMs.collectAsStateWithLifecycle()
+  val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
   val discoverState by viewModel.discoverState.collectAsStateWithLifecycle()
   val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
   val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -76,6 +84,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
   val subscribedFeedUrls = remember(podcasts) { podcasts.map { it.feedUrl }.toSet() }
 
   Scaffold(
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     snackbarHost = { SnackbarHost(snackbarHostState) },
     bottomBar = {
       Column {
@@ -125,6 +134,8 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               label = { Text(PodFlowTab.DOWNLOADS.label) },
             )
           }
+        } else {
+          Spacer(modifier = Modifier.navigationBarsPadding())
         }
       }
     },
@@ -140,6 +151,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
         PodcastDetailScreen(
           podcast = podcast,
           episodes = episodes,
+          globalSettings = globalSettings,
           playbackState = playbackState,
           isRefreshing = isRefreshing,
           onBackClick = { selectedPodcastFeedUrl = null },
@@ -150,6 +162,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
             }
           },
           onSavePodcastSettings = {
+            useCustom,
             filterEnabled,
             minMinutes,
             autoDownload,
@@ -159,6 +172,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
             downloadNow ->
             viewModel.savePodcastSettings(
               feedUrl = detailFeedUrl,
+              useCustomSettings = useCustom,
               filterEnabled = filterEnabled,
               minDurationMinutes = minMinutes,
               autoDownloadEnabled = autoDownload,
@@ -181,9 +195,23 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
             LibraryScreen(
               podcasts = podcasts,
               recentEpisodes = recentEpisodes,
+              globalSettings = globalSettings,
+              listeningStats = listeningStats,
+              linkedBackupUri = linkedBackupUri,
+              lastBackupTimeMs = lastBackupTimeMs,
+              isBackupBusy = isBackupBusy,
               playbackState = playbackState,
               isRefreshing = isRefreshing,
               onRefreshAll = { viewModel.refreshAllPodcasts() },
+              onSaveGlobalSettings = { updated, downloadNow ->
+                viewModel.saveGlobalSettings(updated, downloadNow)
+              },
+              onExportBackup = { uriString, writeText ->
+                viewModel.exportBackupToWriter(uriString, writeText)
+              },
+              onRestoreBackup = { readText ->
+                viewModel.restoreBackupFromReader(readText)
+              },
               onPodcastClick = { feedUrl -> selectedPodcastFeedUrl = feedUrl },
               onGoToDiscover = { currentTab = PodFlowTab.DISCOVER },
               onPlayEpisode = { ep, title -> viewModel.playEpisode(ep, title) },

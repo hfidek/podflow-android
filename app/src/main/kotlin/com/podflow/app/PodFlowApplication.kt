@@ -5,6 +5,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.podflow.app.data.PodcastRepository
 import com.podflow.app.data.local.PodFlowDatabase
+import com.podflow.app.data.model.GlobalSettingsStore
+import com.podflow.app.data.model.StatsAndBackupPrefs
 import com.podflow.app.data.remote.ItunesSearchService
 import com.podflow.app.data.remote.NetworkClient
 import com.podflow.app.data.remote.RssFeedParser
@@ -16,13 +18,17 @@ class AppContainer(application: Application) {
   private val podcastDao = database.podcastDao()
   private val searchService = ItunesSearchService()
   private val rssFeedParser = RssFeedParser()
-  val downloadManager = EpisodeDownloadManager(application, podcastDao)
+  val globalSettingsStore = GlobalSettingsStore(application)
+  val statsAndBackupPrefs = StatsAndBackupPrefs(application)
+  val downloadManager = EpisodeDownloadManager(application, podcastDao, globalSettingsStore)
   val repository =
     PodcastRepository(
       dao = podcastDao,
       searchService = searchService,
       rssFeedParser = rssFeedParser,
       downloadManager = downloadManager,
+      globalSettingsStore = globalSettingsStore,
+      statsAndBackupPrefs = statsAndBackupPrefs,
     )
   val playbackController = PlaybackController(application, podcastDao)
 }

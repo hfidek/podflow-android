@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
   entities = [PodcastEntity::class, EpisodeEntity::class, QueueItemEntity::class],
-  version = 3,
+  version = 5,
   exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -55,6 +55,39 @@ abstract class PodFlowDatabase : RoomDatabase() {
         }
       }
 
+    private val MIGRATION_3_4 =
+      object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE podcasts ADD COLUMN useCustomSettings INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            """
+            UPDATE podcasts
+            SET useCustomSettings = 1
+            WHERE downloadFilterEnabled = 1
+               OR autoDownloadEnabled = 1
+               OR retentionMode != 'UNLIMITED'
+            """.trimIndent()
+          )
+        }
+      }
+
+    private val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE podcasts ADD COLUMN listeningTimeMs INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE podcasts ADD COLUMN timeSavedSkippingMs INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE podcasts ADD COLUMN timeSavedSpeedMs INTEGER NOT NULL DEFAULT 0"
+          )
+        }
+      }
+
     fun getInstance(context: Context): PodFlowDatabase =
       instance
         ?: synchronized(this) {
@@ -64,7 +97,7 @@ abstract class PodFlowDatabase : RoomDatabase() {
                 PodFlowDatabase::class.java,
                 "podflow.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
               .fallbackToDestructiveMigration(dropAllTables = true)
               .build()
               .also { instance = it }

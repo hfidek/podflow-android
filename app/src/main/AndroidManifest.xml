@@ -46,6 +46,34 @@
             android:exported="false"
             tools:node="merge" />
 
+        <receiver
+            android:name=".widget.PodcastWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_player_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.podflow.app.widget.ACTION_PLAY_PAUSE" />
+                <action android:name="com.podflow.app.widget.ACTION_SKIP_BACK" />
+                <action android:name="com.podflow.app.widget.ACTION_SKIP_FORWARD" />
+                <action android:name="com.podflow.app.widget.ACTION_SKIP_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/podflow_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CompactPodcastWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/podflow_widget_compact_info" />
+        </receiver>
+
     </application>
 
 </manifest>

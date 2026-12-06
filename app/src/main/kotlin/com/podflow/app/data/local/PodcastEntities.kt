@@ -25,6 +25,10 @@ data class PodcastEntity(
   val retentionMode: OfflineRetentionMode = OfflineRetentionMode.UNLIMITED,
   val retentionMaxCount: Int = 5,
   val retentionMaxDays: Int = 30,
+  val useCustomSettings: Boolean = false,
+  val listeningTimeMs: Long = 0L,
+  val timeSavedSkippingMs: Long = 0L,
+  val timeSavedSpeedMs: Long = 0L,
 )
 
 @Entity(

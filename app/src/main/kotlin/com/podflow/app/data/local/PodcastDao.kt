@@ -36,7 +36,8 @@ interface PodcastDao {
         autoDownloadEnabled = :autoDownloadEnabled,
         retentionMode = :retentionMode,
         retentionMaxCount = :retentionMaxCount,
-        retentionMaxDays = :retentionMaxDays
+        retentionMaxDays = :retentionMaxDays,
+        useCustomSettings = :useCustomSettings
     WHERE feedUrl = :feedUrl
     """
   )
@@ -48,6 +49,29 @@ interface PodcastDao {
     retentionMode: OfflineRetentionMode,
     retentionMaxCount: Int,
     retentionMaxDays: Int,
+    useCustomSettings: Boolean,
+  )
+
+  @Query("SELECT COUNT(*) FROM episodes WHERE isPlayed = 1")
+  fun observeCompletedEpisodeCount(): Flow<Int>
+
+  @Query("SELECT * FROM episodes WHERE playbackPositionMs > 0 OR isPlayed = 1")
+  suspend fun getEpisodesWithProgress(): List<EpisodeEntity>
+
+  @Query(
+    """
+    UPDATE podcasts
+    SET listeningTimeMs = listeningTimeMs + :listeningDeltaMs,
+        timeSavedSkippingMs = timeSavedSkippingMs + :skipSavedDeltaMs,
+        timeSavedSpeedMs = timeSavedSpeedMs + :speedSavedDeltaMs
+    WHERE feedUrl = :feedUrl
+    """
+  )
+  suspend fun addPodcastStats(
+    feedUrl: String,
+    listeningDeltaMs: Long,
+    skipSavedDeltaMs: Long,
+    speedSavedDeltaMs: Long,
   )
 
   @Query("DELETE FROM podcasts WHERE feedUrl = :feedUrl")
