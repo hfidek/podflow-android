@@ -49,13 +49,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
+import com.podflow.app.data.model.AppLanguage
 import com.podflow.app.data.model.GlobalListeningStats
 import com.podflow.app.data.model.GlobalPodcastSettings
 import com.podflow.app.data.model.PodcastSettingsResolver
@@ -84,6 +87,7 @@ fun LibraryScreen(
   playbackState: PlaybackUiState,
   isRefreshing: Boolean,
   onRefreshAll: () -> Unit,
+  onAppLanguageChange: (AppLanguage) -> Unit,
   onSaveGlobalSettings: (GlobalPodcastSettings, Boolean) -> Unit,
   onAutoBackupEnabledChange: (Boolean) -> Unit,
   onExportBackup: (uriString: String, writeText: suspend (String) -> Unit) -> Unit,
@@ -158,7 +162,7 @@ fun LibraryScreen(
     TopAppBar(
       title = {
         Text(
-          text = "PodFlow",
+          text = stringResource(R.string.app_name),
           fontWeight = FontWeight.Bold,
         )
       },
@@ -166,13 +170,13 @@ fun LibraryScreen(
         IconButton(onClick = { showStatsSheet = true }) {
           Icon(
             imageVector = Icons.Default.BarChart,
-            contentDescription = "Listening statistics",
+            contentDescription = stringResource(R.string.cd_listening_stats),
           )
         }
         IconButton(onClick = { showGlobalSettingsSheet = true }) {
           Icon(
             imageVector = Icons.Default.Settings,
-            contentDescription = "Global settings",
+            contentDescription = stringResource(R.string.cd_global_settings),
           )
         }
       },
@@ -187,14 +191,18 @@ fun LibraryScreen(
       SingleChoiceSegmentedButtonRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
       ) {
-        val options = listOf("Shows (${podcasts.size})", "Latest Episodes")
+        val options =
+          listOf(
+            stringResource(R.string.library_shows_count, podcasts.size),
+            stringResource(R.string.library_latest_episodes),
+          )
         options.forEachIndexed { index, label ->
           SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
             onClick = { selectedSection = index },
             selected = selectedSection == index,
           ) {
-            Text(label)
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
@@ -268,6 +276,7 @@ fun LibraryScreen(
       lastBackupError = lastBackupError,
       isBackupBusy = isBackupBusy,
       onDismiss = { showGlobalSettingsSheet = false },
+      onAppLanguageChange = onAppLanguageChange,
       onSave = { updated, downloadNow ->
         showGlobalSettingsSheet = false
         onSaveGlobalSettings(updated, downloadNow)
@@ -371,15 +380,14 @@ private fun EmptyLibraryState(
     }
     Spacer(modifier = Modifier.height(20.dp))
     Text(
-      text = "Your Podcast Library is Empty",
+      text = stringResource(R.string.library_empty_title),
       style = MaterialTheme.typography.titleLarge,
       fontWeight = FontWeight.Bold,
       textAlign = TextAlign.Center,
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-      text =
-        "Search the iTunes directory, paste an RSS URL, or restore a PodFlow backup from Google Drive.",
+      text = stringResource(R.string.library_empty_subtitle),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
@@ -388,11 +396,11 @@ private fun EmptyLibraryState(
     Button(onClick = onGoToDiscover) {
       Icon(imageVector = Icons.Default.Explore, contentDescription = null)
       Spacer(modifier = Modifier.size(8.dp))
-      Text("Discover Podcasts")
+      Text(stringResource(R.string.library_discover_podcasts))
     }
     Spacer(modifier = Modifier.height(10.dp))
     androidx.compose.material3.OutlinedButton(onClick = onOpenRestore) {
-      Text("Restore Backup from Google Drive")
+      Text(stringResource(R.string.library_restore_drive))
     }
   }
 }

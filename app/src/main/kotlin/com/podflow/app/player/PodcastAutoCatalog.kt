@@ -1,10 +1,12 @@
 package com.podflow.app.player
 
+import android.content.Context
 import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastDao
@@ -47,34 +49,34 @@ object PodcastAutoCatalog {
       playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
     )
 
-  fun rootTabs(): List<MediaItem> =
+  fun rootTabs(context: Context? = null): List<MediaItem> =
     listOf(
       browsableItem(
         mediaId = TAB_QUEUE,
-        title = "Up Next",
-        subtitle = "Queued & resume episodes",
+        title = context?.getString(R.string.auto_tab_queue) ?: "Up Next",
+        subtitle = context?.getString(R.string.auto_tab_queue_sub) ?: "Queued & resume episodes",
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
         playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
       ),
       browsableItem(
         mediaId = TAB_LATEST,
-        title = "Latest",
-        subtitle = "Newest episodes",
+        title = context?.getString(R.string.auto_tab_latest) ?: "Latest",
+        subtitle = context?.getString(R.string.auto_tab_latest_sub) ?: "Newest episodes",
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS,
         playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
       ),
       browsableItem(
         mediaId = TAB_SHOWS,
-        title = "Shows",
-        subtitle = "Subscribed podcasts",
+        title = context?.getString(R.string.auto_tab_shows) ?: "Shows",
+        subtitle = context?.getString(R.string.auto_tab_shows_sub) ?: "Subscribed podcasts",
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS,
         browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
         playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
       ),
       browsableItem(
         mediaId = TAB_DOWNLOADS,
-        title = "Downloads",
-        subtitle = "Offline episodes",
+        title = context?.getString(R.string.auto_tab_downloads) ?: "Downloads",
+        subtitle = context?.getString(R.string.auto_tab_downloads_sub) ?: "Offline episodes",
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS,
         playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
       ),
@@ -84,13 +86,14 @@ object PodcastAutoCatalog {
     parentId: String,
     dao: PodcastDao,
     globalSettings: GlobalPodcastSettings,
+    context: Context? = null,
   ): List<MediaItem> =
     when {
-      parentId == ROOT_ID -> rootTabs()
+      parentId == ROOT_ID -> rootTabs(context)
       parentId == TAB_QUEUE -> {
         dao.getQueueItems().map { queued ->
           val item = queued.episodeWithPodcast
-          playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true)
+          playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true, context = context)
         }
       }
       parentId == TAB_LATEST -> {
@@ -104,7 +107,7 @@ object PodcastAutoCatalog {
               minDurationMinutes = effective.minDownloadDurationMinutes,
             )
           }
-          .map { item -> playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true) }
+          .map { item -> playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true, context = context) }
       }
       parentId == TAB_SHOWS -> {
         dao.getAllPodcasts().sortedByDescending { it.subscribedAt }.map { podcast ->
@@ -113,7 +116,7 @@ object PodcastAutoCatalog {
       }
       parentId == TAB_DOWNLOADS -> {
         dao.getDownloadedEpisodes().map { item ->
-          playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true)
+          playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true, context = context)
         }
       }
       isPodcastNodeId(parentId) -> {
@@ -130,7 +133,7 @@ object PodcastAutoCatalog {
             )
           }
           .take(50)
-          .map { ep -> playableEpisodeItem(ep, podcast, includeResumeHint = true) }
+          .map { ep -> playableEpisodeItem(ep, podcast, includeResumeHint = true, context = context) }
       }
       else -> emptyList()
     }
@@ -139,6 +142,7 @@ object PodcastAutoCatalog {
     query: String,
     dao: PodcastDao,
     globalSettings: GlobalPodcastSettings,
+    context: Context? = null,
   ): List<MediaItem> {
     val trimmed = query.trim()
     if (trimmed.isEmpty()) return emptyList()
@@ -152,16 +156,16 @@ object PodcastAutoCatalog {
           minDurationMinutes = effective.minDownloadDurationMinutes,
         )
       }
-      .map { item -> playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true) }
+      .map { item -> playableEpisodeItem(item.episode, item.podcast, includeResumeHint = true, context = context) }
   }
 
-  suspend fun getItem(mediaId: String, dao: PodcastDao): MediaItem? =
+  suspend fun getItem(mediaId: String, dao: PodcastDao, context: Context? = null): MediaItem? =
     when {
       mediaId == ROOT_ID -> rootMediaItem()
       mediaId in setOf(TAB_QUEUE, TAB_LATEST, TAB_SHOWS, TAB_DOWNLOADS) ->
-        rootTabs().firstOrNull { it.mediaId == mediaId }
+        rootTabs(context).firstOrNull { it.mediaId == mediaId }
       isPodcastNodeId(mediaId) -> dao.getPodcast(extractFeedUrl(mediaId))?.let { browsablePodcastItem(it) }
-      else -> dao.getEpisodeWithPodcast(mediaId)?.let { playableEpisodeItem(it.episode, it.podcast, includeResumeHint = true) }
+      else -> dao.getEpisodeWithPodcast(mediaId)?.let { playableEpisodeItem(it.episode, it.podcast, includeResumeHint = true, context = context) }
     }
 
   fun browsablePodcastItem(podcast: PodcastEntity): MediaItem =
@@ -178,6 +182,7 @@ object PodcastAutoCatalog {
     episode: EpisodeEntity,
     podcast: PodcastEntity,
     includeResumeHint: Boolean = false,
+    context: Context? = null,
   ): MediaItem {
     val subtitleParts = buildList {
       add(podcast.title)
@@ -185,7 +190,8 @@ object PodcastAutoCatalog {
         add(Formatters.formatDurationSeconds(episode.durationSeconds))
       }
       if (includeResumeHint && episode.playbackPositionMs > 0L && !episode.isPlayed) {
-        add("Resume ${Formatters.formatTimestampMs(episode.playbackPositionMs)}")
+        val ts = Formatters.formatTimestampMs(episode.playbackPositionMs)
+        add(context?.getString(R.string.auto_resume_hint, ts) ?: "Resume $ts")
       }
     }
 

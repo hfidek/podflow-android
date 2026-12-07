@@ -36,11 +36,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
 import com.podflow.app.player.PlaybackPositionState
@@ -65,11 +67,11 @@ fun QueueScreen(
 ) {
   Column(modifier = Modifier.fillMaxSize()) {
     TopAppBar(
-      title = { Text("Queue", fontWeight = FontWeight.Bold) },
+      title = { Text(stringResource(R.string.queue_title), fontWeight = FontWeight.Bold) },
       actions = {
         if (queueItems.isNotEmpty()) {
           TextButton(onClick = onClearQueue) {
-            Text("Clear")
+            Text(stringResource(R.string.queue_clear))
           }
         }
       },
@@ -97,14 +99,13 @@ fun QueueScreen(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-          text = "Your Queue is Empty",
+          text = stringResource(R.string.queue_empty_title),
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-          text =
-            "Slide right on any episode to add it to Play Next. If you switch to another episode while listening, your previous episode is automatically queued here to resume right where you left off.",
+          text = stringResource(R.string.queue_empty_subtitle),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -121,7 +122,7 @@ fun QueueScreen(
       playbackState.currentEpisode?.let { current ->
         item(key = "now_playing_header") {
           Text(
-            text = "Now Playing",
+            text = stringResource(R.string.queue_now_playing),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -164,13 +165,15 @@ fun QueueScreen(
               }
               if (queueItems.isNotEmpty()) {
                 IconButton(onClick = onSkipToNext) {
-                  Icon(Icons.Default.SkipNext, contentDescription = "Skip to next in queue")
+                  Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.cd_skip_next_queue))
                 }
               }
               FilledIconButton(onClick = onPlayPauseCurrent, modifier = Modifier.size(40.dp)) {
                 Icon(
                   imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                  contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                  contentDescription =
+                    if (playbackState.isPlaying) stringResource(R.string.cd_pause)
+                    else stringResource(R.string.cd_play),
                 )
               }
             }
@@ -180,7 +183,7 @@ fun QueueScreen(
 
       item(key = "up_next_header") {
         Text(
-          text = "Up Next (${queueItems.size})",
+          text = stringResource(R.string.queue_up_next_count, queueItems.size),
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -196,8 +199,7 @@ fun QueueScreen(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
-              text =
-                "No episodes queued yet. Slide right on any episode to Play Next, or switch episodes to auto-queue your current show.",
+              text = stringResource(R.string.queue_up_next_empty),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.padding(14.dp),
@@ -283,7 +285,7 @@ private fun QueueItemRow(
               shape = RoundedCornerShape(6.dp),
             ) {
               Text(
-                text = "Resume at ${Formatters.formatTimestampMs(episode.playbackPositionMs)}",
+                text = stringResource(R.string.queue_resume_at, Formatters.formatTimestampMs(episode.playbackPositionMs)),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -298,7 +300,7 @@ private fun QueueItemRow(
           IconButton(onClick = onMoveUp, modifier = Modifier.size(30.dp)) {
             Icon(
               imageVector = Icons.Default.ArrowUpward,
-              contentDescription = "Move up",
+              contentDescription = stringResource(R.string.cd_move_up),
               modifier = Modifier.size(16.dp),
             )
           }
@@ -307,7 +309,7 @@ private fun QueueItemRow(
           IconButton(onClick = onMoveDown, modifier = Modifier.size(30.dp)) {
             Icon(
               imageVector = Icons.Default.ArrowDownward,
-              contentDescription = "Move down",
+              contentDescription = stringResource(R.string.cd_move_down),
               modifier = Modifier.size(16.dp),
             )
           }
@@ -316,7 +318,7 @@ private fun QueueItemRow(
       IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
         Icon(
           imageVector = Icons.Default.Close,
-          contentDescription = "Remove from queue",
+          contentDescription = stringResource(R.string.cd_remove_from_queue),
           modifier = Modifier.size(18.dp),
         )
       }

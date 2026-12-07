@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.podflow.app.PodFlowApplication
 import com.podflow.app.R
 import com.podflow.app.data.local.PodFlowDatabase
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.remote.NetworkClient
 import java.io.File
@@ -192,11 +193,12 @@ class EpisodeDownloadWorker(
     }
 
   private fun createForegroundInfo(episodeTitle: String, progress: Int): ForegroundInfo {
-    ensureNotificationChannel()
+    val localized = AppLanguageManager.createLocalizedContext(applicationContext)
+    ensureNotificationChannel(localized)
     val notification =
       NotificationCompat.Builder(applicationContext, DOWNLOAD_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_widget_podcast)
-        .setContentTitle("Downloading episode")
+        .setContentTitle(localized.getString(R.string.download_notif_title))
         .setContentText(episodeTitle)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -212,16 +214,16 @@ class EpisodeDownloadWorker(
     }
   }
 
-  private fun ensureNotificationChannel() {
+  private fun ensureNotificationChannel(localized: Context) {
     val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     if (manager.getNotificationChannel(DOWNLOAD_CHANNEL_ID) != null) return
     val channel =
       NotificationChannel(
         DOWNLOAD_CHANNEL_ID,
-        "Offline Downloads",
+        localized.getString(R.string.download_notif_channel_name),
         NotificationManager.IMPORTANCE_LOW,
       ).apply {
-        description = "Shows progress while downloading podcast episodes for offline listening"
+        description = localized.getString(R.string.download_notif_channel_desc)
       }
     manager.createNotificationChannel(channel)
   }

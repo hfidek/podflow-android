@@ -13,6 +13,7 @@ data class GlobalPodcastSettings(
   val retentionMode: OfflineRetentionMode = OfflineRetentionMode.UNLIMITED,
   val retentionMaxCount: Int = 5,
   val retentionMaxDays: Int = 30,
+  val appLanguage: AppLanguage = AppLanguage.SYSTEM,
 )
 
 data class EffectivePodcastSettings(
@@ -77,8 +78,13 @@ class GlobalSettingsStore(context: Context) {
       .putString(KEY_RETENTION_MODE, sanitized.retentionMode.name)
       .putInt(KEY_RETENTION_MAX_COUNT, sanitized.retentionMaxCount)
       .putInt(KEY_RETENTION_MAX_DAYS, sanitized.retentionMaxDays)
+      .putString(KEY_APP_LANGUAGE, sanitized.appLanguage.name)
       .apply()
     _settings.value = sanitized
+  }
+
+  fun updateLanguage(language: AppLanguage) {
+    update(_settings.value.copy(appLanguage = language))
   }
 
   private fun readFromPrefs(): GlobalPodcastSettings {
@@ -86,6 +92,7 @@ class GlobalSettingsStore(context: Context) {
     val mode =
       runCatching { OfflineRetentionMode.valueOf(modeName) }
         .getOrDefault(OfflineRetentionMode.UNLIMITED)
+    val language = AppLanguage.fromStored(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM.name))
     return GlobalPodcastSettings(
       downloadFilterEnabled = prefs.getBoolean(KEY_FILTER_ENABLED, false),
       minDownloadDurationMinutes = prefs.getInt(KEY_MIN_DURATION, 30),
@@ -93,6 +100,7 @@ class GlobalSettingsStore(context: Context) {
       retentionMode = mode,
       retentionMaxCount = prefs.getInt(KEY_RETENTION_MAX_COUNT, 5),
       retentionMaxDays = prefs.getInt(KEY_RETENTION_MAX_DAYS, 30),
+      appLanguage = language,
     )
   }
 
@@ -104,5 +112,11 @@ class GlobalSettingsStore(context: Context) {
     private const val KEY_RETENTION_MODE = "retention_mode"
     private const val KEY_RETENTION_MAX_COUNT = "retention_max_count"
     private const val KEY_RETENTION_MAX_DAYS = "retention_max_days"
+    private const val KEY_APP_LANGUAGE = "app_language"
+
+    fun readAppLanguage(context: Context): AppLanguage {
+      val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      return AppLanguage.fromStored(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM.name))
+    }
   }
 }

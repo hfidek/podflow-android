@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,10 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.podflow.app.R
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.ui.components.MiniPlayerBar
 import com.podflow.app.ui.components.NowPlayingSheet
@@ -46,15 +53,38 @@ import com.podflow.app.ui.screens.LibraryScreen
 import com.podflow.app.ui.screens.PodcastDetailScreen
 import com.podflow.app.ui.screens.QueueScreen
 
-enum class PodFlowTab(val label: String) {
-  LIBRARY("Library"),
-  DISCOVER("Discover"),
-  QUEUE("Queue"),
-  DOWNLOADS("Downloads"),
+enum class PodFlowTab(val labelRes: Int) {
+  LIBRARY(R.string.tab_library),
+  DISCOVER(R.string.tab_discover),
+  QUEUE(R.string.tab_queue),
+  DOWNLOADS(R.string.tab_downloads),
 }
 
 @Composable
 fun PodFlowApp(viewModel: PodFlowViewModel) {
+  val globalSettings by viewModel.globalSettings.collectAsStateWithLifecycle()
+  val baseContext = LocalContext.current
+  val baseConfig = LocalConfiguration.current
+  val localizedContext =
+    remember(globalSettings.appLanguage, baseConfig) {
+      AppLanguageManager.createLocalizedContext(baseContext, globalSettings.appLanguage)
+    }
+  val localizedConfig =
+    remember(localizedContext) {
+      localizedContext.resources.configuration
+    }
+
+  CompositionLocalProvider(
+    LocalContext provides localizedContext,
+    LocalConfiguration provides localizedConfig,
+    LocalResources provides localizedContext.resources,
+  ) {
+    PodFlowAppContent(viewModel = viewModel)
+  }
+}
+
+@Composable
+private fun PodFlowAppContent(viewModel: PodFlowViewModel) {
   val podcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
   val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
   val downloads by viewModel.downloadedEpisodes.collectAsStateWithLifecycle()
@@ -131,13 +161,13 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               selected = currentTab == PodFlowTab.LIBRARY,
               onClick = { currentTab = PodFlowTab.LIBRARY },
               icon = { Icon(Icons.Default.Podcasts, contentDescription = null) },
-              label = { Text(PodFlowTab.LIBRARY.label) },
+              label = { Text(stringResource(PodFlowTab.LIBRARY.labelRes)) },
             )
             NavigationBarItem(
               selected = currentTab == PodFlowTab.DISCOVER,
               onClick = { currentTab = PodFlowTab.DISCOVER },
               icon = { Icon(Icons.Default.Explore, contentDescription = null) },
-              label = { Text(PodFlowTab.DISCOVER.label) },
+              label = { Text(stringResource(PodFlowTab.DISCOVER.labelRes)) },
             )
             NavigationBarItem(
               selected = currentTab == PodFlowTab.QUEUE,
@@ -153,13 +183,13 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
                   Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null)
                 }
               },
-              label = { Text(PodFlowTab.QUEUE.label) },
+              label = { Text(stringResource(PodFlowTab.QUEUE.labelRes)) },
             )
             NavigationBarItem(
               selected = currentTab == PodFlowTab.DOWNLOADS,
               onClick = { currentTab = PodFlowTab.DOWNLOADS },
               icon = { Icon(Icons.Default.DownloadForOffline, contentDescription = null) },
-              label = { Text(PodFlowTab.DOWNLOADS.label) },
+              label = { Text(stringResource(PodFlowTab.DOWNLOADS.labelRes)) },
             )
           }
         } else {
@@ -233,6 +263,7 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
               playbackState = playbackState,
               isRefreshing = isRefreshing,
               onRefreshAll = { viewModel.refreshAllPodcasts() },
+              onAppLanguageChange = { viewModel.setAppLanguage(it) },
               onSaveGlobalSettings = { updated, downloadNow ->
                 viewModel.saveGlobalSettings(updated, downloadNow)
               },
@@ -330,26 +361,35 @@ fun PodFlowApp(viewModel: PodFlowViewModel) {
     val reasonText =
       when (pending.eligibility) {
         DownloadFilterPolicy.Eligibility.TOO_SHORT ->
-          "\"${pending.episode.title}\" is ${Formatters.formatDurationSeconds(pending.episode.durationSeconds)}, " +
-            "which is shorter than your ${pending.minDurationMinutes} min offline download filter for ${pending.podcast.title}."
+          stringResource(
+            R.string.filter_dialog_too_short,
+            pending.episode.title,
+            Formatters.formatDurationSeconds(pending.episode.durationSeconds),
+            pending.minDurationMinutes,
+            pending.podcast.title,
+          )
         DownloadFilterPolicy.Eligibility.UNKNOWN_DURATION ->
-          "\"${pending.episode.title}\" has an unknown duration in the RSS feed, " +
-            "so it was held back by your ${pending.minDurationMinutes} min offline download filter for ${pending.podcast.title}."
+          stringResource(
+            R.string.filter_dialog_unknown,
+            pending.episode.title,
+            pending.minDurationMinutes,
+            pending.podcast.title,
+          )
         DownloadFilterPolicy.Eligibility.ELIGIBLE -> ""
       }
 
     AlertDialog(
       onDismissRequest = { viewModel.dismissOverrideDownload() },
-      title = { Text("Filtered by Episode Length") },
-      text = { Text("$reasonText\n\nDownload this episode anyway?") },
+      title = { Text(stringResource(R.string.filter_dialog_title)) },
+      text = { Text(stringResource(R.string.filter_dialog_prompt, reasonText)) },
       confirmButton = {
         TextButton(onClick = { viewModel.confirmOverrideDownload() }) {
-          Text("Download Anyway")
+          Text(stringResource(R.string.filter_dialog_download_anyway))
         }
       },
       dismissButton = {
         TextButton(onClick = { viewModel.dismissOverrideDownload() }) {
-          Text("Skip")
+          Text(stringResource(R.string.filter_dialog_skip))
         }
       },
     )

@@ -2,6 +2,7 @@ package com.podflow.app.data.backup
 
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
+import com.podflow.app.data.model.AppLanguage
 import com.podflow.app.data.model.ArchivedStats
 import com.podflow.app.data.model.GlobalPodcastSettings
 import com.podflow.app.data.model.OfflineRetentionMode
@@ -32,6 +33,7 @@ data class GlobalSettingsBackupDto(
   val retentionMode: String = OfflineRetentionMode.UNLIMITED.name,
   val retentionMaxCount: Int = 5,
   val retentionMaxDays: Int = 30,
+  val appLanguage: String = AppLanguage.SYSTEM.name,
 )
 
 @Serializable
@@ -104,6 +106,7 @@ object PodFlowBackupCodec {
             retentionMode = globalSettings.retentionMode.name,
             retentionMaxCount = globalSettings.retentionMaxCount,
             retentionMaxDays = globalSettings.retentionMaxDays,
+            appLanguage = globalSettings.appLanguage.name,
           ),
         archivedStats =
           ArchivedStatsBackupDto(
@@ -163,6 +166,7 @@ object PodFlowBackupCodec {
           .getOrDefault(OfflineRetentionMode.UNLIMITED),
       retentionMaxCount = dto.retentionMaxCount.coerceIn(1, 200),
       retentionMaxDays = dto.retentionMaxDays.coerceIn(1, 365),
+      appLanguage = AppLanguage.fromStored(dto.appLanguage),
     )
 
   fun toArchivedStats(dto: ArchivedStatsBackupDto): ArchivedStats =

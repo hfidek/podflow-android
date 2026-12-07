@@ -75,6 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
@@ -197,13 +199,15 @@ fun EpisodeRow(
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-              contentDescription = "Play Next",
+              contentDescription = stringResource(R.string.episode_play_next),
               tint =
                 if (isReadyToQueue) MaterialTheme.colorScheme.onPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = if (isReadyToQueue) "Release for Play Next" else "Slide to 50% for Play Next",
+              text =
+                if (isReadyToQueue) stringResource(R.string.episode_release_play_next)
+                else stringResource(R.string.episode_slide_play_next),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = if (isReadyToQueue) FontWeight.Bold else FontWeight.Medium,
               color =
@@ -411,7 +415,7 @@ private fun EpisodeRowContent(
             if (episode.isPlayed) {
               Icon(
                 imageVector = Icons.Default.CheckCircle,
-                contentDescription = "Played",
+                contentDescription = stringResource(R.string.cd_played),
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(14.dp),
               )
@@ -444,7 +448,9 @@ private fun EpisodeRowContent(
         ) {
           Icon(
             imageVector = if (isCurrentlyPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-            contentDescription = if (isCurrentlyPlaying) "Pause" else "Play",
+            contentDescription =
+              if (isCurrentlyPlaying) stringResource(R.string.cd_pause)
+              else stringResource(R.string.cd_play),
           )
         }
       }
@@ -500,11 +506,14 @@ private fun EpisodeRowContent(
                   modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Play Next")
+                Text(stringResource(R.string.episode_play_next))
               }
             }
             TextButton(onClick = onTogglePlayedClick) {
-              Text(if (episode.isPlayed) "Mark Unplayed" else "Mark Played")
+              Text(
+                if (episode.isPlayed) stringResource(R.string.episode_mark_unplayed)
+                else stringResource(R.string.episode_mark_played)
+              )
             }
             if (episode.downloadStatus == DownloadStatus.DOWNLOADED) {
               TextButton(onClick = onDeleteDownloadClick) {
@@ -514,7 +523,7 @@ private fun EpisodeRowContent(
                   modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Remove (${Formatters.formatFileSize(episode.fileSizeBytes)})")
+                Text(stringResource(R.string.episode_remove_size, Formatters.formatFileSize(episode.fileSizeBytes)))
               }
             }
           }
@@ -537,7 +546,7 @@ private fun EpisodeDownloadAction(
       IconButton(onClick = onDeleteDownloadClick) {
         Icon(
           imageVector = Icons.Default.DownloadDone,
-          contentDescription = "Downloaded offline (tap to delete)",
+          contentDescription = stringResource(R.string.cd_downloaded_offline),
           tint = MaterialTheme.colorScheme.secondary,
         )
       }
@@ -552,7 +561,7 @@ private fun EpisodeDownloadAction(
         IconButton(onClick = onCancelDownloadClick, modifier = Modifier.size(28.dp)) {
           Icon(
             imageVector = Icons.Default.Close,
-            contentDescription = "Cancel download",
+            contentDescription = stringResource(R.string.cd_cancel_download),
             modifier = Modifier.size(14.dp),
           )
         }
@@ -562,7 +571,7 @@ private fun EpisodeDownloadAction(
       IconButton(onClick = onDownloadClick) {
         Icon(
           imageVector = Icons.Default.ErrorOutline,
-          contentDescription = "Retry download",
+          contentDescription = stringResource(R.string.cd_retry_download),
           tint = MaterialTheme.colorScheme.error,
         )
       }
@@ -571,7 +580,7 @@ private fun EpisodeDownloadAction(
       IconButton(onClick = onDownloadClick) {
         Icon(
           imageVector = Icons.Default.Download,
-          contentDescription = "Download episode",
+          contentDescription = stringResource(R.string.cd_download_episode),
           tint =
             if (isFilteredOut) {
               MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -644,7 +653,7 @@ fun MiniPlayerBar(
             if (state.isPlayingOffline) {
               Icon(
                 imageVector = Icons.Default.CloudDone,
-                contentDescription = "Playing offline",
+                contentDescription = stringResource(R.string.cd_playing_offline),
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(13.dp),
               )
@@ -652,7 +661,7 @@ fun MiniPlayerBar(
           }
         }
         IconButton(onClick = onSkipForwardClick) {
-          Icon(imageVector = Icons.Default.Forward30, contentDescription = "Skip forward 30s")
+          Icon(imageVector = Icons.Default.Forward30, contentDescription = stringResource(R.string.cd_skip_forward_30))
         }
         FilledIconButton(onClick = onPlayPauseClick, modifier = Modifier.size(40.dp)) {
           if (state.isBuffering) {
@@ -664,7 +673,9 @@ fun MiniPlayerBar(
           } else {
             Icon(
               imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-              contentDescription = if (state.isPlaying) "Pause" else "Play",
+              contentDescription =
+                if (state.isPlaying) stringResource(R.string.cd_pause)
+                else stringResource(R.string.cd_play),
             )
           }
         }
@@ -734,7 +745,9 @@ fun NowPlayingSheet(
               else MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Text(
-            text = if (state.isPlayingOffline) "Offline Download" else "Streaming",
+            text =
+              if (state.isPlayingOffline) stringResource(R.string.player_source_offline)
+              else stringResource(R.string.player_source_streaming),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
           )
@@ -819,7 +832,7 @@ fun NowPlayingSheet(
         IconButton(onClick = onSkipBackward, modifier = Modifier.size(52.dp)) {
           Icon(
             imageVector = Icons.Default.Replay10,
-            contentDescription = "Skip back 15 seconds",
+            contentDescription = stringResource(R.string.cd_skip_back_15),
             modifier = Modifier.size(34.dp),
           )
         }
@@ -838,7 +851,9 @@ fun NowPlayingSheet(
           } else {
             Icon(
               imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-              contentDescription = if (state.isPlaying) "Pause" else "Play",
+              contentDescription =
+                if (state.isPlaying) stringResource(R.string.cd_pause)
+                else stringResource(R.string.cd_play),
               modifier = Modifier.size(38.dp),
             )
           }
@@ -847,7 +862,7 @@ fun NowPlayingSheet(
         IconButton(onClick = onSkipForward, modifier = Modifier.size(52.dp)) {
           Icon(
             imageVector = Icons.Default.Forward30,
-            contentDescription = "Skip forward 30 seconds",
+            contentDescription = stringResource(R.string.cd_skip_forward_30),
             modifier = Modifier.size(34.dp),
           )
         }
@@ -856,7 +871,7 @@ fun NowPlayingSheet(
           IconButton(onClick = onSkipToNext, modifier = Modifier.size(48.dp)) {
             Icon(
               imageVector = Icons.Default.SkipNext,
-              contentDescription = "Skip to next in queue",
+              contentDescription = stringResource(R.string.cd_skip_next_queue),
               modifier = Modifier.size(30.dp),
             )
           }
@@ -866,7 +881,7 @@ fun NowPlayingSheet(
       Spacer(modifier = Modifier.height(20.dp))
 
       Text(
-        text = "Playback Speed",
+        text = stringResource(R.string.player_playback_speed),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -912,13 +927,13 @@ fun NowPlayingSheet(
                   tint = MaterialTheme.colorScheme.secondary,
                 )
                 Text(
-                  text = "Up Next (${upNextItems.size})",
+                  text = stringResource(R.string.queue_up_next_count, upNextItems.size),
                   style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.SemiBold,
                 )
               }
               TextButton(onClick = onSkipToNext) {
-                Text("Play Next Now")
+                Text(stringResource(R.string.player_play_next_now))
               }
             }
 
@@ -950,7 +965,11 @@ fun NowPlayingSheet(
                   )
                   val subtitle =
                     if (ep.playbackPositionMs > 0L && !ep.isPlayed) {
-                      "${pod.title} • Resumes at ${Formatters.formatTimestampMs(ep.playbackPositionMs)}"
+                      stringResource(
+                        R.string.player_resumes_at,
+                        pod.title,
+                        Formatters.formatTimestampMs(ep.playbackPositionMs),
+                      )
                     } else {
                       pod.title
                     }
@@ -977,7 +996,7 @@ fun NowPlayingSheet(
         ) {
           Column(modifier = Modifier.padding(14.dp)) {
             Text(
-              text = "Show Notes",
+              text = stringResource(R.string.player_show_notes),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
             )

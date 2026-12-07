@@ -3,6 +3,7 @@ package com.podflow.app.data.remote
 import com.podflow.app.data.model.PodcastSearchResult
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -50,7 +51,8 @@ class ItunesSearchService(
           featuredPodcasts
         } else {
           // Keep Android Developers Backstage first alongside the live iTunes Lookup feeds
-          listOf(featuredPodcasts.first()) + live
+          (listOf(featuredPodcasts.first()) + live)
+            .distinctBy { it.feedUrl.trim().lowercase(Locale.US) }
         }
       }
     }
@@ -64,20 +66,26 @@ class ItunesSearchService(
           throw IOException("iTunes API failed with HTTP ${response.code}")
         }
         val body = response.body?.string().orEmpty()
-        val parsed = json.decodeFromString<ItunesSearchResponse>(body)
-        parsed.results.mapNotNull { dto ->
-          val feedUrl = dto.feedUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-          PodcastSearchResult(
-            feedUrl = feedUrl,
-            title = dto.collectionName ?: dto.trackName ?: "Untitled Podcast",
-            author = dto.artistName ?: "Unknown Author",
-            artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100 ?: "",
-            genre = dto.primaryGenreName ?: "",
-            episodeCount = dto.trackCount,
-          )
-        }
+        parseSearchResults(body)
       }
     }
+
+  internal fun parseSearchResults(rawJson: String): List<PodcastSearchResult> {
+    val parsed = json.decodeFromString<ItunesSearchResponse>(rawJson)
+    return parsed.results
+      .mapNotNull { dto ->
+        val feedUrl = dto.feedUrl?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        PodcastSearchResult(
+          feedUrl = feedUrl,
+          title = dto.collectionName ?: dto.trackName ?: "Untitled Podcast",
+          author = dto.artistName ?: "Unknown Author",
+          artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100 ?: "",
+          genre = dto.primaryGenreName ?: "",
+          episodeCount = dto.trackCount,
+        )
+      }
+      .distinctBy { it.feedUrl.lowercase(Locale.US) }
+  }
 
   companion object {
     private val FEATURED_ITUNES_IDS =

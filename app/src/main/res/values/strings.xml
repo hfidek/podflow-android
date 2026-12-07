@@ -1,5 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PodFlow</string>
+
+    <!-- Widgets -->
     <string name="widget_player_label">PodFlow Player (Resizable)</string>
     <string name="widget_compact_label">PodFlow Mini (Compact)</string>
     <string name="widget_player_description">Podcast artwork, playback progress, play/pause, skip, and queue controls. Resizable from 2x1 to 4x2+.</string>
@@ -11,4 +14,264 @@
     <string name="widget_skip_back_desc">Skip back 15 seconds</string>
     <string name="widget_skip_forward_desc">Skip forward 30 seconds</string>
     <string name="widget_skip_next_desc">Skip to next episode in queue</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_library">Library</string>
+    <string name="tab_discover">Discover</string>
+    <string name="tab_queue">Queue</string>
+    <string name="tab_downloads">Downloads</string>
+
+    <!-- Library Screen -->
+    <string name="library_shows_count">Shows (%1$d)</string>
+    <string name="library_latest_episodes">Latest Episodes</string>
+    <string name="library_empty_title">Your Podcast Library is Empty</string>
+    <string name="library_empty_subtitle">Search the iTunes directory, paste an RSS URL, or restore a PodFlow backup from Google Drive.</string>
+    <string name="library_discover_podcasts">Discover Podcasts</string>
+    <string name="library_restore_drive">Restore Backup from Google Drive</string>
+    <string name="cd_listening_stats">Listening statistics</string>
+    <string name="cd_global_settings">Global settings</string>
+
+    <!-- Discover Screen -->
+    <string name="discover_title">Discover</string>
+    <string name="discover_add_rss">Add RSS</string>
+    <string name="discover_search_placeholder">Search podcasts on iTunes…</string>
+    <string name="discover_search_button">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="discover_popular_feeds">Popular Starter Feeds</string>
+    <string name="discover_search_results">Search Results (%1$d)</string>
+    <string name="discover_open">Open</string>
+    <string name="discover_follow">Follow</string>
+    <string name="discover_open_in_library">Open in Library</string>
+    <string name="discover_subscribing">Subscribing…</string>
+    <string name="discover_follow_podcast">Follow Podcast</string>
+    <string name="discover_about_podcast">About This Podcast</string>
+    <string name="discover_loading_details">Loading podcast details…</string>
+    <string name="discover_no_description">No description provided in this podcast\'s RSS feed.</string>
+    <string name="discover_recent_episodes">Recent Episodes</string>
+    <string name="discover_episodes_count">%1$d episodes</string>
+    <string name="rss_dialog_title">Add Podcast by RSS URL</string>
+    <string name="rss_dialog_message">Paste a direct podcast RSS feed URL to subscribe and fetch its episodes.</string>
+    <string name="rss_dialog_label">RSS Feed URL</string>
+    <string name="rss_dialog_placeholder">https://example.com/feed.xml</string>
+    <string name="rss_dialog_subscribe">Subscribe</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_back">Back</string>
+
+    <!-- Queue Screen -->
+    <string name="queue_title">Queue</string>
+    <string name="queue_clear">Clear</string>
+    <string name="queue_empty_title">Your Queue is Empty</string>
+    <string name="queue_empty_subtitle">Slide right on any episode to add it to Play Next. If you switch to another episode while listening, your previous episode is automatically queued here to resume right where you left off.</string>
+    <string name="queue_now_playing">Now Playing</string>
+    <string name="queue_up_next_count">Up Next (%1$d)</string>
+    <string name="queue_up_next_empty">No episodes queued yet. Slide right on any episode to Play Next, or switch episodes to auto-queue your current show.</string>
+    <string name="queue_resume_at">Resume at %1$s</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+    <string name="cd_remove_from_queue">Remove from queue</string>
+    <string name="cd_skip_next_queue">Skip to next in queue</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty_title">No Offline Downloads Yet</string>
+    <string name="downloads_empty_subtitle">Download episodes individually or open any podcast to configure a minimum episode length filter (e.g., only download episodes ≥ 30 min).</string>
+    <string name="downloads_ready_single">1 episode ready offline</string>
+    <string name="downloads_ready_plural">%1$d episodes ready offline</string>
+    <string name="downloads_storage_used">Storage used: %1$s</string>
+
+    <!-- Podcast Detail Screen -->
+    <string name="podcast_default_title">Podcast</string>
+    <string name="cd_podcast_settings">Podcast settings</string>
+    <string name="podcast_episodes_count">Episodes (%1$d)</string>
+    <string name="podcast_all_filtered_title">No episodes match your ≥ %1$d min filter</string>
+    <string name="podcast_all_filtered_custom">Open the settings menu in the top right to lower or turn off this podcast\'s custom length filter.</string>
+    <string name="podcast_all_filtered_global">This podcast is using Global Settings. Open the settings menu to set a custom filter for this podcast.</string>
+    <string name="podcast_open_settings">Open Settings</string>
+    <string name="podcast_unsubscribe_title">Unsubscribe?</string>
+    <string name="podcast_unsubscribe_message">Unsubscribe from \"%1$s\"? Any offline episode downloads for this podcast will also be removed.</string>
+    <string name="podcast_unsubscribe_action">Unsubscribe</string>
+    <string name="podcast_read_more">Read more</string>
+    <string name="podcast_show_less">Show less</string>
+    <string name="podcast_stat_played">Played %1$s</string>
+    <string name="podcast_stat_skipped">Skipped %1$s</string>
+    <string name="podcast_tag_custom">Custom</string>
+    <string name="podcast_tag_global">Global</string>
+    <string name="podcast_tag_keep_count">Keep %1$d</string>
+    <string name="podcast_tag_keep_days">Keep %1$dd</string>
+    <string name="podcast_settings_title">Podcast Settings</string>
+    <string name="podcast_custom_switch_title">Custom settings for this podcast</string>
+    <string name="podcast_custom_switch_on">Overrides global settings for this podcast only</string>
+    <string name="podcast_custom_switch_off">Using Global Settings (%1$s)</string>
+    <string name="podcast_filter_summary">%1$d of %2$d episodes shown • %3$d hidden</string>
+    <string name="podcast_autodownload_subtitle">Automatically download new matching episodes when refreshing this podcast</string>
+    <string name="podcast_save_custom">Save Custom</string>
+    <string name="podcast_use_global">Use Global</string>
+    <string name="podcast_save_and_download">Save &amp; Download</string>
+    <string name="podcast_unsubscribe_button">Unsubscribe from Podcast</string>
+
+    <!-- Episode Row & Player Controls -->
+    <string name="episode_release_play_next">Release for Play Next</string>
+    <string name="episode_slide_play_next">Slide to 50% for Play Next</string>
+    <string name="episode_play_next">Play Next</string>
+    <string name="episode_mark_played">Mark Played</string>
+    <string name="episode_mark_unplayed">Mark Unplayed</string>
+    <string name="episode_remove_size">Remove (%1$s)</string>
+    <string name="cd_played">Played</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_downloaded_offline">Downloaded offline (tap to delete)</string>
+    <string name="cd_cancel_download">Cancel download</string>
+    <string name="cd_retry_download">Retry download</string>
+    <string name="cd_download_episode">Download episode</string>
+    <string name="cd_playing_offline">Playing offline</string>
+    <string name="cd_skip_back_15">Skip back 15 seconds</string>
+    <string name="cd_skip_forward_30">Skip forward 30 seconds</string>
+    <string name="player_source_offline">Offline Download</string>
+    <string name="player_source_streaming">Streaming</string>
+    <string name="player_playback_speed">Playback Speed</string>
+    <string name="player_play_next_now">Play Next Now</string>
+    <string name="player_resumes_at">%1$s • Resumes at %2$s</string>
+    <string name="player_show_notes">Show Notes</string>
+
+    <!-- Filter Override Dialog -->
+    <string name="filter_dialog_title">Filtered by Episode Length</string>
+    <string name="filter_dialog_too_short">\"%1$s\" is %2$s, which is shorter than your %3$d min offline download filter for %4$s.</string>
+    <string name="filter_dialog_unknown">\"%1$s\" has an unknown duration in the RSS feed, so it was held back by your %2$d min offline download filter for %3$s.</string>
+    <string name="filter_dialog_prompt">%1$s\n\nDownload this episode anyway?</string>
+    <string name="filter_dialog_download_anyway">Download Anyway</string>
+    <string name="filter_dialog_skip">Skip</string>
+
+    <!-- Global Settings, Language & Backup -->
+    <string name="settings_global_title">Global Settings</string>
+    <string name="settings_global_subtitle">Applies to all podcasts unless overridden on a podcast\'s settings page.</string>
+    <string name="settings_coverage_mixed">Applies to %1$d of %2$d podcasts (%3$d using custom per-podcast settings)</string>
+    <string name="settings_coverage_all_single">Applies to your 1 subscribed podcast</string>
+    <string name="settings_coverage_all_plural">Applies to all %1$d subscribed podcasts</string>
+    <string name="settings_language_title">App Language</string>
+    <string name="settings_language_subtitle_system">Following Android system language (%1$s)</string>
+    <string name="settings_language_subtitle_custom">Overriding Android system language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_french">Français</string>
+    <string name="settings_length_filter_title">Episode Length Filter</string>
+    <string name="settings_length_filter_subtitle">Only show and download episodes longer than a minimum length</string>
+    <string name="settings_min_length_label">Minimum episode length</string>
+    <string name="settings_min_value">%1$d min</string>
+    <string name="settings_custom_min_label">Custom minimum (minutes)</string>
+    <string name="settings_unit_min">min</string>
+    <string name="settings_retention_title">Keep Offline Episodes on Device</string>
+    <string name="settings_retention_subtitle">Automatically remove older offline files by quantity or age.</string>
+    <string name="settings_retention_all">All</string>
+    <string name="settings_retention_quantity">Quantity</string>
+    <string name="settings_retention_days_old">Days Old</string>
+    <string name="settings_retention_unlimited_desc">All downloaded episodes stay on your device until you delete them.</string>
+    <string name="settings_retention_keep_latest">Keep latest episodes offline</string>
+    <string name="settings_retention_count_single">1 episode</string>
+    <string name="settings_retention_count_plural">%1$d episodes</string>
+    <string name="settings_retention_count_label">Episodes to keep offline</string>
+    <string name="settings_retention_count_suffix">episodes</string>
+    <string name="settings_retention_keep_within">Keep episodes published within</string>
+    <string name="settings_retention_days_single">1 day</string>
+    <string name="settings_retention_days_plural">%1$d days</string>
+    <string name="settings_retention_days_label">Maximum age to keep offline</string>
+    <string name="settings_retention_days_suffix">days</string>
+    <string name="settings_autodownload_title">Auto-download on refresh</string>
+    <string name="settings_autodownload_global_subtitle">Automatically download new matching episodes when refreshing podcasts</string>
+    <string name="settings_save_global">Save Global</string>
+    <string name="settings_summary_length_min">Length ≥ %1$dm</string>
+    <string name="settings_summary_all_lengths">All lengths</string>
+    <string name="settings_summary_keep_all">Keep all offline</string>
+    <string name="settings_summary_keep_count">Keep %1$d offline</string>
+    <string name="settings_summary_keep_days">Keep %1$dd offline</string>
+    <string name="settings_summary_autodownload_on">Auto-download ON</string>
+
+    <!-- Cloud Backup -->
+    <string name="backup_title">Cloud Backup &amp; Restore (Google Drive)</string>
+    <string name="backup_subtitle">Save global &amp; per-podcast settings, subscriptions, stats, queue, and playback progress to Google Drive (or any cloud drive) so you can restore on a new phone.</string>
+    <string name="backup_last_backed_up">Last backed up: %1$s</string>
+    <string name="backup_auto_sync_title">Auto-sync backup on changes</string>
+    <string name="backup_auto_sync_linked">Automatically updates your linked Drive file when you subscribe, change settings, or pause playback</string>
+    <string name="backup_auto_sync_unlinked">Save a Drive backup once to enable automatic syncing on every change</string>
+    <string name="backup_syncing">Syncing backup…</string>
+    <string name="backup_update_now">Update Saved Cloud Backup Now</string>
+    <string name="backup_save_new_file">Save New File</string>
+    <string name="backup_save_to_drive">Save to Drive</string>
+    <string name="backup_restore">Restore</string>
+    <string name="backup_auto_sync_error">Auto-sync couldn\'t write to linked Drive file — tap Save to Drive to relink.</string>
+    <string name="settings_view_stats">View Listening Statistics</string>
+
+    <!-- Listening Statistics -->
+    <string name="stats_title">Listening Statistics</string>
+    <string name="stats_subtitle">Global totals and per-podcast breakdown</string>
+    <string name="stats_total_played">Total Played</string>
+    <string name="stats_saved_skipping">Saved Skipping</string>
+    <string name="stats_saved_skipping_sub">Forward skips</string>
+    <string name="stats_saved_speed">Saved by Speed</string>
+    <string name="stats_saved_speed_sub">Above 1.0x speed</string>
+    <string name="stats_completed">Completed</string>
+    <string name="stats_completed_sub">Episodes finished</string>
+    <string name="stats_by_podcast">By Podcast</string>
+    <string name="stats_empty">Subscribe and listen to podcasts to see your per-podcast hours and skip savings here.</string>
+    <string name="stats_played_row">Played: %1$s</string>
+    <string name="stats_skipped_row">Skipped: %1$s</string>
+
+    <!-- Snackbar & Status Messages -->
+    <string name="msg_preview_error">Couldn\'t load podcast description</string>
+    <string name="msg_search_failed">Search failed. Check your internet connection.</string>
+    <string name="msg_subscribed">Subscribed to %1$s (%2$d episodes)</string>
+    <string name="msg_feed_failed">Failed to load RSS feed</string>
+    <string name="msg_no_podcasts_refresh">No podcasts to refresh</string>
+    <string name="msg_refreshed_all">Refreshed %1$d podcasts • %2$d new episodes</string>
+    <string name="msg_refreshed_all_single">Refreshed 1 podcast • %1$d new episodes</string>
+    <string name="msg_all_up_to_date">All podcasts up to date</string>
+    <string name="msg_new_episodes_single">1 new episode</string>
+    <string name="msg_new_episodes_plural">%1$d new episodes</string>
+    <string name="msg_downloading_count"> • Downloading %1$d</string>
+    <string name="msg_podcast_up_to_date">%1$s is up to date</string>
+    <string name="msg_refresh_failed">Refresh failed</string>
+    <string name="msg_unsubscribed">Unsubscribed from podcast</string>
+    <string name="msg_global_settings_saved">Global settings saved</string>
+    <string name="msg_custom_settings_saved">Custom settings saved</string>
+    <string name="msg_using_global_settings">Using global settings</string>
+    <string name="msg_reset_global_settings">Reset to global settings</string>
+    <string name="msg_queued_episodes_single">Queued 1 episode</string>
+    <string name="msg_queued_episodes_plural">Queued %1$d episodes</string>
+    <string name="msg_pruned_offline_single">Removed 1 old offline episode</string>
+    <string name="msg_pruned_offline_plural">Removed %1$d old offline episodes</string>
+    <string name="msg_downloading_episode">Downloading \"%1$s\"</string>
+    <string name="msg_already_downloaded">Already downloaded</string>
+    <string name="msg_download_canceled">Download canceled</string>
+    <string name="msg_download_removed">Removed offline download</string>
+    <string name="msg_queued_resume_next">Queued \"%1$s\" to resume next</string>
+    <string name="msg_already_playing">Already playing</string>
+    <string name="msg_play_next_added">Play Next: \"%1$s\"</string>
+    <string name="msg_queue_cleared">Queue cleared</string>
+    <string name="msg_backup_saved">Backup saved to cloud storage</string>
+    <string name="msg_backup_save_failed">Failed to save backup</string>
+    <string name="msg_backup_restored">Restored %1$d podcasts &amp; %2$d progress items</string>
+    <string name="msg_backup_restored_custom">Restored %1$d podcasts (%2$d custom) &amp; %3$d progress items</string>
+    <string name="msg_backup_restore_failed">Failed to restore backup file</string>
+    <string name="msg_player_connect_failed">Could not connect to player</string>
+    <string name="msg_player_unavailable">Player session unavailable. Please try again.</string>
+    <string name="msg_playback_failed">Audio playback failed</string>
+    <string name="msg_language_updated">Language updated</string>
+
+    <!-- Android Auto & Notifications -->
+    <string name="auto_tab_queue">Up Next</string>
+    <string name="auto_tab_queue_sub">Queued &amp; resume episodes</string>
+    <string name="auto_tab_latest">Latest</string>
+    <string name="auto_tab_latest_sub">Newest episodes</string>
+    <string name="auto_tab_shows">Shows</string>
+    <string name="auto_tab_shows_sub">Subscribed podcasts</string>
+    <string name="auto_tab_downloads">Downloads</string>
+    <string name="auto_tab_downloads_sub">Offline episodes</string>
+    <string name="auto_resume_hint">Resume %1$s</string>
+    <string name="auto_btn_next_queue">Next in Queue</string>
+    <string name="auto_btn_speed">Speed %1$s</string>
+    <string name="download_notif_channel_name">Offline Downloads</string>
+    <string name="download_notif_channel_desc">Shows progress while downloading podcast episodes for offline listening</string>
+    <string name="download_notif_title">Downloading episode</string>
+
+    <!-- Formatters -->
+    <string name="duration_unknown">Unknown length</string>
 </resources>

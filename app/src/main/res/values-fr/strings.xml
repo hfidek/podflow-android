@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PodFlow</string>
+
+    <!-- Widgets -->
+    <string name="widget_player_label">Lecteur PodFlow (Redimensionnable)</string>
+    <string name="widget_compact_label">PodFlow Mini (Compact)</string>
+    <string name="widget_player_description">Pochette du podcast, progression, lecture/pause, avance/retour et file d\'attente. Redimensionnable de 2x1 à 4x2+.</string>
+    <string name="widget_compact_description">Widget compact avec pochette et bouton lecture/pause. Redimensionnable en lecteur complet.</string>
+    <string name="widget_idle_title">Appuyer pour ouvrir PodFlow</string>
+    <string name="widget_idle_subtitle">Podcasts PodFlow</string>
+    <string name="widget_artwork_desc">Pochette du podcast</string>
+    <string name="widget_play_pause_desc">Lire ou mettre en pause le podcast</string>
+    <string name="widget_skip_back_desc">Reculer de 15 secondes</string>
+    <string name="widget_skip_forward_desc">Avancer de 30 secondes</string>
+    <string name="widget_skip_next_desc">Passer à l\'épisode suivant</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_library">Bibliothèque</string>
+    <string name="tab_discover">Découvrir</string>
+    <string name="tab_queue">File</string>
+    <string name="tab_downloads">Hors ligne</string>
+
+    <!-- Library Screen -->
+    <string name="library_shows_count">Émissions (%1$d)</string>
+    <string name="library_latest_episodes">Derniers épisodes</string>
+    <string name="library_empty_title">Votre bibliothèque est vide</string>
+    <string name="library_empty_subtitle">Recherchez sur iTunes, collez une URL RSS ou restaurez une sauvegarde PodFlow depuis Google Drive.</string>
+    <string name="library_discover_podcasts">Découvrir des podcasts</string>
+    <string name="library_restore_drive">Restaurer depuis Google Drive</string>
+    <string name="cd_listening_stats">Statistiques d\'écoute</string>
+    <string name="cd_global_settings">Paramètres généraux</string>
+
+    <!-- Discover Screen -->
+    <string name="discover_title">Découvrir</string>
+    <string name="discover_add_rss">Ajouter RSS</string>
+    <string name="discover_search_placeholder">Rechercher des podcasts sur iTunes…</string>
+    <string name="discover_search_button">Rechercher</string>
+    <string name="cd_clear_search">Effacer la recherche</string>
+    <string name="discover_popular_feeds">Podcasts populaires</string>
+    <string name="discover_search_results">Résultats (%1$d)</string>
+    <string name="discover_open">Ouvrir</string>
+    <string name="discover_follow">Suivre</string>
+    <string name="discover_open_in_library">Ouvrir dans la bibliothèque</string>
+    <string name="discover_subscribing">Abonnement…</string>
+    <string name="discover_follow_podcast">Suivre ce podcast</string>
+    <string name="discover_about_podcast">À propos de ce podcast</string>
+    <string name="discover_loading_details">Chargement des détails…</string>
+    <string name="discover_no_description">Aucune description fournie dans le flux RSS de ce podcast.</string>
+    <string name="discover_recent_episodes">Épisodes récents</string>
+    <string name="discover_episodes_count">%1$d épisodes</string>
+    <string name="rss_dialog_title">Ajouter un podcast par URL RSS</string>
+    <string name="rss_dialog_message">Collez l\'URL directe d\'un flux RSS pour vous abonner et récupérer ses épisodes.</string>
+    <string name="rss_dialog_label">URL du flux RSS</string>
+    <string name="rss_dialog_placeholder">https://exemple.com/flux.xml</string>
+    <string name="rss_dialog_subscribe">S\'abonner</string>
+    <string name="common_cancel">Annuler</string>
+    <string name="common_back">Retour</string>
+
+    <!-- Queue Screen -->
+    <string name="queue_title">File d\'attente</string>
+    <string name="queue_clear">Vider</string>
+    <string name="queue_empty_title">Votre file d\'attente est vide</string>
+    <string name="queue_empty_subtitle">Glissez un épisode vers la droite pour le lire ensuite. Si vous changez d\'épisode en cours d\'écoute, le précédent est automatiquement mis ici pour reprendre là où vous l\'avez laissé.</string>
+    <string name="queue_now_playing">En cours de lecture</string>
+    <string name="queue_up_next_count">À suivre (%1$d)</string>
+    <string name="queue_up_next_empty">Aucun épisode en file d\'attente. Glissez un épisode vers la droite pour le lire ensuite.</string>
+    <string name="queue_resume_at">Reprendre à %1$s</string>
+    <string name="cd_move_up">Monter</string>
+    <string name="cd_move_down">Descendre</string>
+    <string name="cd_remove_from_queue">Retirer de la file</string>
+    <string name="cd_skip_next_queue">Passer à l\'épisode suivant</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Téléchargements</string>
+    <string name="downloads_empty_title">Aucun épisode hors ligne</string>
+    <string name="downloads_empty_subtitle">Téléchargez des épisodes manuellement ou ouvrez un podcast pour configurer une durée minimale (par ex. ≥ 30 min).</string>
+    <string name="downloads_ready_single">1 épisode prêt hors ligne</string>
+    <string name="downloads_ready_plural">%1$d épisodes prêts hors ligne</string>
+    <string name="downloads_storage_used">Espace utilisé : %1$s</string>
+
+    <!-- Podcast Detail Screen -->
+    <string name="podcast_default_title">Podcast</string>
+    <string name="cd_podcast_settings">Paramètres du podcast</string>
+    <string name="podcast_episodes_count">Épisodes (%1$d)</string>
+    <string name="podcast_all_filtered_title">Aucun épisode ne correspond au filtre ≥ %1$d min</string>
+    <string name="podcast_all_filtered_custom">Ouvrez les paramètres en haut à droite pour réduire ou désactiver le filtre de durée de ce podcast.</string>
+    <string name="podcast_all_filtered_global">Ce podcast utilise les paramètres généraux. Ouvrez les paramètres pour définir un filtre personnalisé.</string>
+    <string name="podcast_open_settings">Ouvrir les paramètres</string>
+    <string name="podcast_unsubscribe_title">Se désabonner ?</string>
+    <string name="podcast_unsubscribe_message">Se désabonner de « %1$s » ? Les épisodes téléchargés hors ligne pour ce podcast seront également supprimés.</string>
+    <string name="podcast_unsubscribe_action">Se désabonner</string>
+    <string name="podcast_read_more">Lire la suite</string>
+    <string name="podcast_show_less">Afficher moins</string>
+    <string name="podcast_stat_played">Écouté %1$s</string>
+    <string name="podcast_stat_skipped">Passé %1$s</string>
+    <string name="podcast_tag_custom">Perso</string>
+    <string name="podcast_tag_global">Général</string>
+    <string name="podcast_tag_keep_count">Garder %1$d</string>
+    <string name="podcast_tag_keep_days">Garder %1$dj</string>
+    <string name="podcast_settings_title">Paramètres du podcast</string>
+    <string name="podcast_custom_switch_title">Paramètres personnalisés pour ce podcast</string>
+    <string name="podcast_custom_switch_on">Remplace les paramètres généraux pour ce podcast uniquement</string>
+    <string name="podcast_custom_switch_off">Utilise les paramètres généraux (%1$s)</string>
+    <string name="podcast_filter_summary">%1$d sur %2$d épisodes affichés • %3$d masqués</string>
+    <string name="podcast_autodownload_subtitle">Télécharger automatiquement les nouveaux épisodes éligibles lors de l\'actualisation de ce podcast</string>
+    <string name="podcast_save_custom">Enregistrer</string>
+    <string name="podcast_use_global">Utiliser général</string>
+    <string name="podcast_save_and_download">Enregistrer &amp; Télécharger</string>
+    <string name="podcast_unsubscribe_button">Se désabonner du podcast</string>
+
+    <!-- Episode Row & Player Controls -->
+    <string name="episode_release_play_next">Relâcher pour Lire ensuite</string>
+    <string name="episode_slide_play_next">Glisser à 50% pour Lire ensuite</string>
+    <string name="episode_play_next">Lire ensuite</string>
+    <string name="episode_mark_played">Marquer lu</string>
+    <string name="episode_mark_unplayed">Marquer non lu</string>
+    <string name="episode_remove_size">Supprimer (%1$s)</string>
+    <string name="cd_played">Écouté</string>
+    <string name="cd_play">Lire</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_downloaded_offline">Téléchargé hors ligne (appuyer pour supprimer)</string>
+    <string name="cd_cancel_download">Annuler le téléchargement</string>
+    <string name="cd_retry_download">Réessayer le téléchargement</string>
+    <string name="cd_download_episode">Télécharger l\'épisode</string>
+    <string name="cd_playing_offline">Lecture hors ligne</string>
+    <string name="cd_skip_back_15">Reculer de 15 secondes</string>
+    <string name="cd_skip_forward_30">Avancer de 30 secondes</string>
+    <string name="player_source_offline">Téléchargé hors ligne</string>
+    <string name="player_source_streaming">Streaming</string>
+    <string name="player_playback_speed">Vitesse de lecture</string>
+    <string name="player_play_next_now">Lire le suivant</string>
+    <string name="player_resumes_at">%1$s • Reprend à %2$s</string>
+    <string name="player_show_notes">Notes de l\'épisode</string>
+
+    <!-- Filter Override Dialog -->
+    <string name="filter_dialog_title">Filtré par durée</string>
+    <string name="filter_dialog_too_short">« %1$s » dure %2$s, ce qui est inférieur à votre filtre de %3$d min pour %4$s.</string>
+    <string name="filter_dialog_unknown">« %1$s » a une durée inconnue dans le flux RSS et a été retenu par votre filtre de %2$d min pour %3$s.</string>
+    <string name="filter_dialog_prompt">%1$s\n\nTélécharger cet épisode quand même ?</string>
+    <string name="filter_dialog_download_anyway">Télécharger quand même</string>
+    <string name="filter_dialog_skip">Ignorer</string>
+
+    <!-- Global Settings, Language & Backup -->
+    <string name="settings_global_title">Paramètres généraux</string>
+    <string name="settings_global_subtitle">S\'applique à tous les podcasts sauf réglage personnalisé sur un podcast.</string>
+    <string name="settings_coverage_mixed">S\'applique à %1$d sur %2$d podcasts (%3$d avec paramètres personnalisés)</string>
+    <string name="settings_coverage_all_single">S\'applique à votre podcast suivi</string>
+    <string name="settings_coverage_all_plural">S\'applique aux %1$d podcasts suivis</string>
+    <string name="settings_language_title">Langue de l\'application</string>
+    <string name="settings_language_subtitle_system">Suit la langue du système Android (%1$s)</string>
+    <string name="settings_language_subtitle_custom">Remplace la langue du système Android</string>
+    <string name="settings_language_system">Système</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_french">Français</string>
+    <string name="settings_length_filter_title">Filtre de durée d\'épisode</string>
+    <string name="settings_length_filter_subtitle">Afficher et télécharger uniquement les épisodes dépassant une durée minimale</string>
+    <string name="settings_min_length_label">Durée minimale d\'épisode</string>
+    <string name="settings_min_value">%1$d min</string>
+    <string name="settings_custom_min_label">Minimum personnalisé (minutes)</string>
+    <string name="settings_unit_min">min</string>
+    <string name="settings_retention_title">Conservation des épisodes hors ligne</string>
+    <string name="settings_retention_subtitle">Supprimer automatiquement les anciens fichiers hors ligne par quantité ou ancienneté.</string>
+    <string name="settings_retention_all">Tous</string>
+    <string name="settings_retention_quantity">Quantité</string>
+    <string name="settings_retention_days_old">Jours</string>
+    <string name="settings_retention_unlimited_desc">Tous les épisodes téléchargés restent sur votre appareil jusqu\'à suppression manuelle.</string>
+    <string name="settings_retention_keep_latest">Conserver les derniers épisodes hors ligne</string>
+    <string name="settings_retention_count_single">1 épisode</string>
+    <string name="settings_retention_count_plural">%1$d épisodes</string>
+    <string name="settings_retention_count_label">Épisodes à conserver hors ligne</string>
+    <string name="settings_retention_count_suffix">épisodes</string>
+    <string name="settings_retention_keep_within">Conserver les épisodes publiés depuis</string>
+    <string name="settings_retention_days_single">1 jour</string>
+    <string name="settings_retention_days_plural">%1$d jours</string>
+    <string name="settings_retention_days_label">Âge maximal hors ligne</string>
+    <string name="settings_retention_days_suffix">jours</string>
+    <string name="settings_autodownload_title">Téléchargement auto à l\'actualisation</string>
+    <string name="settings_autodownload_global_subtitle">Télécharger automatiquement les nouveaux épisodes éligibles lors de l\'actualisation</string>
+    <string name="settings_save_global">Enregistrer</string>
+    <string name="settings_summary_length_min">Durée ≥ %1$d min</string>
+    <string name="settings_summary_all_lengths">Toutes durées</string>
+    <string name="settings_summary_keep_all">Tout garder</string>
+    <string name="settings_summary_keep_count">Garder %1$d hors ligne</string>
+    <string name="settings_summary_keep_days">Garder %1$dj hors ligne</string>
+    <string name="settings_summary_autodownload_on">Téléch. auto ACTIVÉ</string>
+
+    <!-- Cloud Backup -->
+    <string name="backup_title">Sauvegarde &amp; Restauration Cloud (Google Drive)</string>
+    <string name="backup_subtitle">Sauvegardez vos paramètres généraux et par podcast, abonnements, statistiques, file d\'attente et progression sur Google Drive pour restaurer sur un autre téléphone.</string>
+    <string name="backup_last_backed_up">Dernière sauvegarde : %1$s</string>
+    <string name="backup_auto_sync_title">Synchronisation auto lors des changements</string>
+    <string name="backup_auto_sync_linked">Met automatiquement à jour votre fichier Drive lié lors des abonnements, réglages ou pauses</string>
+    <string name="backup_auto_sync_unlinked">Enregistrez une sauvegarde Drive une fois pour activer la synchronisation automatique</string>
+    <string name="backup_syncing">Synchronisation de la sauvegarde…</string>
+    <string name="backup_update_now">Mettre à jour la sauvegarde Drive</string>
+    <string name="backup_save_new_file">Nouveau fichier</string>
+    <string name="backup_save_to_drive">Sauvegarder sur Drive</string>
+    <string name="backup_restore">Restaurer</string>
+    <string name="backup_auto_sync_error">Échec de la synchro auto Drive — appuyez sur Sauvegarder sur Drive pour relier le fichier.</string>
+    <string name="settings_view_stats">Voir les statistiques d\'écoute</string>
+
+    <!-- Listening Statistics -->
+    <string name="stats_title">Statistiques d\'écoute</string>
+    <string name="stats_subtitle">Totaux globaux et détail par podcast</string>
+    <string name="stats_total_played">Temps écouté</string>
+    <string name="stats_saved_skipping">Gagné en avançant</string>
+    <string name="stats_saved_skipping_sub">Avances rapides</string>
+    <string name="stats_saved_speed">Gagné par vitesse</string>
+    <string name="stats_saved_speed_sub">Vitesse supérieure à 1.0x</string>
+    <string name="stats_completed">Terminés</string>
+    <string name="stats_completed_sub">Épisodes finis</string>
+    <string name="stats_by_podcast">Par podcast</string>
+    <string name="stats_empty">Abonnez-vous et écoutez des podcasts pour voir vos heures d\'écoute et le temps gagné ici.</string>
+    <string name="stats_played_row">Écouté : %1$s</string>
+    <string name="stats_skipped_row">Passé : %1$s</string>
+
+    <!-- Snackbar & Status Messages -->
+    <string name="msg_preview_error">Impossible de charger la description du podcast</string>
+    <string name="msg_search_failed">Recherche impossible. Vérifiez votre connexion Internet.</string>
+    <string name="msg_subscribed">Abonné à %1$s (%2$d épisodes)</string>
+    <string name="msg_feed_failed">Impossible de charger le flux RSS</string>
+    <string name="msg_no_podcasts_refresh">Aucun podcast à actualiser</string>
+    <string name="msg_refreshed_all">%1$d podcasts actualisés • %2$d nouveaux épisodes</string>
+    <string name="msg_refreshed_all_single">1 podcast actualisé • %1$d nouveaux épisodes</string>
+    <string name="msg_all_up_to_date">Tous les podcasts sont à jour</string>
+    <string name="msg_new_episodes_single">1 nouvel épisode</string>
+    <string name="msg_new_episodes_plural">%1$d nouveaux épisodes</string>
+    <string name="msg_downloading_count"> • Téléchargement de %1$d</string>
+    <string name="msg_podcast_up_to_date">%1$s est à jour</string>
+    <string name="msg_refresh_failed">Échec de l\'actualisation</string>
+    <string name="msg_unsubscribed">Désabonné du podcast</string>
+    <string name="msg_global_settings_saved">Paramètres généraux enregistrés</string>
+    <string name="msg_custom_settings_saved">Paramètres personnalisés enregistrés</string>
+    <string name="msg_using_global_settings">Paramètres généraux appliqués</string>
+    <string name="msg_reset_global_settings">Réinitialisé aux paramètres généraux</string>
+    <string name="msg_queued_episodes_single">1 épisode mis en file</string>
+    <string name="msg_queued_episodes_plural">%1$d épisodes mis en file</string>
+    <string name="msg_pruned_offline_single">1 ancien fichier hors ligne supprimé</string>
+    <string name="msg_pruned_offline_plural">%1$d anciens fichiers hors ligne supprimés</string>
+    <string name="msg_downloading_episode">Téléchargement de « %1$s »</string>
+    <string name="msg_already_downloaded">Déjà téléchargé</string>
+    <string name="msg_download_canceled">Téléchargement annulé</string>
+    <string name="msg_download_removed">Téléchargement hors ligne supprimé</string>
+    <string name="msg_queued_resume_next">« %1$s » placé en file pour reprendre ensuite</string>
+    <string name="msg_already_playing">Déjà en cours de lecture</string>
+    <string name="msg_play_next_added">Lire ensuite : « %1$s »</string>
+    <string name="msg_queue_cleared">File d\'attente vidée</string>
+    <string name="msg_backup_saved">Sauvegarde enregistrée dans le cloud</string>
+    <string name="msg_backup_save_failed">Échec de la sauvegarde</string>
+    <string name="msg_backup_restored">%1$d podcasts et %2$d progressions restaurés</string>
+    <string name="msg_backup_restored_custom">%1$d podcasts (%2$d perso) et %3$d progressions restaurés</string>
+    <string name="msg_backup_restore_failed">Échec de la restauration du fichier</string>
+    <string name="msg_player_connect_failed">Impossible de se connecter au lecteur</string>
+    <string name="msg_player_unavailable">Session audio indisponible. Veuillez réessayer.</string>
+    <string name="msg_playback_failed">Échec de la lecture audio</string>
+    <string name="msg_language_updated">Langue mise à jour</string>
+
+    <!-- Android Auto & Notifications -->
+    <string name="auto_tab_queue">À suivre</string>
+    <string name="auto_tab_queue_sub">File d\'attente et reprises</string>
+    <string name="auto_tab_latest">Récents</string>
+    <string name="auto_tab_latest_sub">Derniers épisodes</string>
+    <string name="auto_tab_shows">Émissions</string>
+    <string name="auto_tab_shows_sub">Podcasts suivis</string>
+    <string name="auto_tab_downloads">Hors ligne</string>
+    <string name="auto_tab_downloads_sub">Épisodes téléchargés</string>
+    <string name="auto_resume_hint">Reprendre %1$s</string>
+    <string name="auto_btn_next_queue">Suivant</string>
+    <string name="auto_btn_speed">Vitesse %1$s</string>
+    <string name="download_notif_channel_name">Téléchargements hors ligne</string>
+    <string name="download_notif_channel_desc">Affiche la progression des téléchargements d\'épisodes hors ligne</string>
+    <string name="download_notif_title">Téléchargement de l\'épisode</string>
+
+    <!-- Formatters -->
+    <string name="duration_unknown">Durée inconnue</string>
+</resources>

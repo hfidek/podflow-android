@@ -2,6 +2,8 @@ package com.podflow.app.data.backup
 
 import android.content.Context
 import android.net.Uri
+import com.podflow.app.R
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.StatsAndBackupPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +57,8 @@ class CloudAutoBackupManager(
         }
         prefs.setLinkedBackup(uriString, System.currentTimeMillis())
       }.onFailure {
-        prefs.setLastBackupError("Auto-sync couldn't write to linked Drive file — tap Save to Drive to relink.")
+        val localized = AppLanguageManager.createLocalizedContext(context)
+        prefs.setLastBackupError(localized.getString(R.string.backup_auto_sync_error))
       }
     }
   }

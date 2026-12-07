@@ -26,9 +26,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
@@ -56,7 +58,7 @@ fun DownloadsScreen(
 
   Column(modifier = Modifier.fillMaxSize()) {
     TopAppBar(
-      title = { Text("Downloads", fontWeight = FontWeight.Bold) },
+      title = { Text(stringResource(R.string.downloads_title), fontWeight = FontWeight.Bold) },
     )
 
     if (downloads.isEmpty()) {
@@ -81,14 +83,13 @@ fun DownloadsScreen(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-          text = "No Offline Downloads Yet",
+          text = stringResource(R.string.downloads_empty_title),
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-          text =
-            "Download episodes individually or open any podcast to configure a minimum episode length filter (e.g., only download episodes ≥ 30 min).",
+          text = stringResource(R.string.downloads_empty_subtitle),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
@@ -112,14 +113,16 @@ fun DownloadsScreen(
           )
           Column {
             Text(
-              text = "${completed.size} episode${if (completed.size == 1) "" else "s"} ready offline",
+              text =
+                if (completed.size == 1) stringResource(R.string.downloads_ready_single)
+                else stringResource(R.string.downloads_ready_plural, completed.size),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             if (totalBytes > 0L) {
               Text(
-                text = "Storage used: ${Formatters.formatFileSize(totalBytes)}",
+                text = stringResource(R.string.downloads_storage_used, Formatters.formatFileSize(totalBytes)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
               )

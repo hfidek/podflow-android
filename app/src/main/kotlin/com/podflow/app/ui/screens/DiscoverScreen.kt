@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,11 +50,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.podflow.app.R
 import com.podflow.app.data.model.PodcastSearchResult
 import com.podflow.app.ui.DiscoverPreviewState
 import com.podflow.app.ui.DiscoverUiState
@@ -78,12 +80,12 @@ fun DiscoverScreen(
 
   Column(modifier = Modifier.fillMaxSize()) {
     TopAppBar(
-      title = { Text("Discover", fontWeight = FontWeight.Bold) },
+      title = { Text(stringResource(R.string.discover_title), fontWeight = FontWeight.Bold) },
       actions = {
         TextButton(onClick = { showRssDialog = true }) {
           Icon(imageVector = Icons.Default.RssFeed, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Add RSS")
+          Text(stringResource(R.string.discover_add_rss))
         }
       },
     )
@@ -91,12 +93,12 @@ fun DiscoverScreen(
     OutlinedTextField(
       value = state.query,
       onValueChange = onQueryChange,
-      placeholder = { Text("Search podcasts on iTunes...") },
+      placeholder = { Text(stringResource(R.string.discover_search_placeholder)) },
       leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
       trailingIcon = {
         if (state.query.isNotEmpty()) {
           IconButton(onClick = { onQueryChange("") }) {
-            Icon(Icons.Default.Close, contentDescription = "Clear search")
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_clear_search))
           }
         }
       },
@@ -117,7 +119,7 @@ fun DiscoverScreen(
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(modifier = Modifier.width(8.dp))
           }
-          Text("Search")
+          Text(stringResource(R.string.discover_search_button))
         }
       }
     } else {
@@ -141,8 +143,8 @@ fun DiscoverScreen(
 
     val displayedItems = if (state.query.isBlank() && state.results.isEmpty()) state.featured else state.results
     val sectionTitle =
-      if (state.query.isBlank() && state.results.isEmpty()) "Popular Starter Feeds"
-      else "Search Results (${state.results.size})"
+      if (state.query.isBlank() && state.results.isEmpty()) stringResource(R.string.discover_popular_feeds)
+      else stringResource(R.string.discover_search_results, state.results.size)
 
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -157,7 +159,7 @@ fun DiscoverScreen(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      items(displayedItems, key = { it.feedUrl }) { podcast ->
+      itemsIndexed(displayedItems, key = { index, item -> "${item.feedUrl}#$index" }) { _, podcast ->
         val isSubscribed = podcast.feedUrl in subscribedFeedUrls
         val isSubscribing = podcast.feedUrl in state.subscribingFeedUrls
         DiscoverPodcastRow(
@@ -255,7 +257,7 @@ private fun DiscoverPodcastRow(
           OutlinedButton(onClick = onOpenClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Open")
+            Text(stringResource(R.string.discover_open))
           }
         }
         else -> {
@@ -265,7 +267,7 @@ private fun DiscoverPodcastRow(
           ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Follow")
+            Text(stringResource(R.string.discover_follow))
           }
         }
       }
@@ -326,10 +328,12 @@ private fun DiscoverPodcastPreviewSheet(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
+          val episodeCount = feed?.episodes?.size ?: podcast.episodeCount
+          val episodesMeta =
+            if (episodeCount > 0) stringResource(R.string.discover_episodes_count, episodeCount) else null
           val metaParts = buildList {
             if (podcast.genre.isNotBlank()) add(podcast.genre)
-            val count = feed?.episodes?.size ?: podcast.episodeCount
-            if (count > 0) add("$count episodes")
+            if (episodesMeta != null) add(episodesMeta)
           }
           if (metaParts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -346,7 +350,7 @@ private fun DiscoverPodcastPreviewSheet(
         Button(onClick = onOpenClick, modifier = Modifier.fillMaxWidth()) {
           Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Open in Library")
+          Text(stringResource(R.string.discover_open_in_library))
         }
       } else {
         Button(
@@ -361,11 +365,11 @@ private fun DiscoverPodcastPreviewSheet(
               color = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Subscribing...")
+            Text(stringResource(R.string.discover_subscribing))
           } else {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Follow Podcast")
+            Text(stringResource(R.string.discover_follow_podcast))
           }
         }
       }
@@ -373,7 +377,7 @@ private fun DiscoverPodcastPreviewSheet(
       HorizontalDivider()
 
       Text(
-        text = "About This Podcast",
+        text = stringResource(R.string.discover_about_podcast),
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
       )
@@ -387,7 +391,7 @@ private fun DiscoverPodcastPreviewSheet(
           ) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             Text(
-              text = "Loading podcast details...",
+              text = stringResource(R.string.discover_loading_details),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -409,7 +413,7 @@ private fun DiscoverPodcastPreviewSheet(
         }
         else -> {
           Text(
-            text = "No description provided in this podcast's RSS feed.",
+            text = stringResource(R.string.discover_no_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -419,7 +423,7 @@ private fun DiscoverPodcastPreviewSheet(
       if (feed != null && feed.episodes.isNotEmpty()) {
         HorizontalDivider()
         Text(
-          text = "Recent Episodes",
+          text = stringResource(R.string.discover_recent_episodes),
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
         )
@@ -472,11 +476,11 @@ private fun AddRssFeedDialog(
   AlertDialog(
     onDismissRequest = onDismiss,
     icon = { Icon(Icons.Default.RssFeed, contentDescription = null) },
-    title = { Text("Add Podcast by RSS URL") },
+    title = { Text(stringResource(R.string.rss_dialog_title)) },
     text = {
       Column {
         Text(
-          text = "Paste a direct podcast RSS feed URL to subscribe and fetch its episodes.",
+          text = stringResource(R.string.rss_dialog_message),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -484,8 +488,8 @@ private fun AddRssFeedDialog(
         OutlinedTextField(
           value = feedUrl,
           onValueChange = { feedUrl = it },
-          label = { Text("RSS Feed URL") },
-          placeholder = { Text("https://example.com/feed.xml") },
+          label = { Text(stringResource(R.string.rss_dialog_label)) },
+          placeholder = { Text(stringResource(R.string.rss_dialog_placeholder)) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
           modifier = Modifier.fillMaxWidth(),
@@ -497,11 +501,11 @@ private fun AddRssFeedDialog(
         onClick = { onAdd(feedUrl.trim()) },
         enabled = feedUrl.trim().startsWith("http://") || feedUrl.trim().startsWith("https://"),
       ) {
-        Text("Subscribe")
+        Text(stringResource(R.string.rss_dialog_subscribe))
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancel") }
+      TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
     },
   )
 }

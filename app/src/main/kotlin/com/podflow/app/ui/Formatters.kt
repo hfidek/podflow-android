@@ -4,16 +4,29 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object Formatters {
-  private val dateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+  private val dateFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
+  private val dateTimeFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
-  private val dateTimeFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM d, yyyy • h:mm a", Locale.getDefault())
+  private fun isFrench(locale: Locale = Locale.getDefault()): Boolean =
+    locale.language.equals("fr", ignoreCase = true)
 
-  fun formatDurationSeconds(seconds: Long): String {
-    if (seconds <= 0L) return "Unknown length"
+  private fun dateFormatterFor(locale: Locale): DateTimeFormatter =
+    dateFormatters.computeIfAbsent(locale) { loc ->
+      val pattern = if (isFrench(loc)) "d MMM yyyy" else "MMM d, yyyy"
+      DateTimeFormatter.ofPattern(pattern, loc)
+    }
+
+  private fun dateTimeFormatterFor(locale: Locale): DateTimeFormatter =
+    dateTimeFormatters.computeIfAbsent(locale) { loc ->
+      val pattern = if (isFrench(loc)) "d MMM yyyy • HH:mm" else "MMM d, yyyy • h:mm a"
+      DateTimeFormatter.ofPattern(pattern, loc)
+    }
+
+  fun formatDurationSeconds(seconds: Long, locale: Locale = Locale.getDefault()): String {
+    if (seconds <= 0L) return if (isFrench(locale)) "Durée inconnue" else "Unknown length"
     val hours = seconds / 3600L
     val minutes = (seconds % 3600L) / 60L
     val secs = seconds % 60L
@@ -37,12 +50,13 @@ object Formatters {
     }
   }
 
-  fun formatHoursDecimal(millis: Long): String {
+  fun formatHoursDecimal(millis: Long, locale: Locale = Locale.getDefault()): String {
     val hours = millis.coerceAtLeast(0L) / 3_600_000.0
+    val unit = if (isFrench(locale)) "h" else "hrs"
     return if (hours >= 10.0) {
-      String.format(Locale.US, "%.1f hrs", hours)
+      String.format(locale, "%.1f %s", hours, unit)
     } else if (hours >= 0.1) {
-      String.format(Locale.US, "%.2f hrs", hours)
+      String.format(locale, "%.2f %s", hours, unit)
     } else {
       formatListeningDurationMs(millis)
     }
@@ -60,27 +74,29 @@ object Formatters {
     }
   }
 
-  fun formatDate(epochMillis: Long): String {
+  fun formatDate(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
     if (epochMillis <= 0L) return ""
     return Instant.ofEpochMilli(epochMillis)
       .atZone(ZoneId.systemDefault())
-      .format(dateFormatter)
+      .format(dateFormatterFor(locale))
   }
 
-  fun formatDateTime(epochMillis: Long): String {
+  fun formatDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
     if (epochMillis <= 0L) return ""
     return Instant.ofEpochMilli(epochMillis)
       .atZone(ZoneId.systemDefault())
-      .format(dateTimeFormatter)
+      .format(dateTimeFormatterFor(locale))
   }
 
-  fun formatFileSize(bytes: Long): String {
+  fun formatFileSize(bytes: Long, locale: Locale = Locale.getDefault()): String {
     if (bytes <= 0L) return ""
     val mb = bytes / (1024.0 * 1024.0)
+    val mbUnit = if (isFrench(locale)) "Mo" else "MB"
+    val kbUnit = if (isFrench(locale)) "Ko" else "KB"
     return if (mb >= 1.0) {
-      String.format(Locale.US, "%.1f MB", mb)
+      String.format(locale, "%.1f %s", mb, mbUnit)
     } else {
-      String.format(Locale.US, "%d KB", (bytes / 1024L).coerceAtLeast(1L))
+      String.format(locale, "%d %s", (bytes / 1024L).coerceAtLeast(1L), kbUnit)
     }
   }
 

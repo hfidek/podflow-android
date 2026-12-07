@@ -7,6 +7,7 @@ import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastDao
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
+import com.podflow.app.data.model.AppLanguage
 import com.podflow.app.data.model.ArchivedStats
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.GlobalListeningStats
@@ -356,6 +357,11 @@ class PodcastRepository(
 
   fun recordLinkedBackupUri(uriString: String?) {
     statsAndBackupPrefs.setLinkedBackup(uriString)
+  }
+
+  fun updateAppLanguage(language: AppLanguage) {
+    globalSettingsStore.updateLanguage(language)
+    onBackupDataChanged?.invoke()
   }
 
   suspend fun updateGlobalSettings(

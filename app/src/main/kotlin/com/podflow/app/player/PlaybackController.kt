@@ -8,8 +8,10 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastDao
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.DownloadStatus
 import com.podflow.app.data.model.QueueOrderer
 import com.podflow.app.download.EpisodeDownloadManager
@@ -131,11 +133,12 @@ class PlaybackController(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        val fallback = AppLanguageManager.createLocalizedContext(context).getString(R.string.msg_playback_failed)
         _uiState.update {
           it.copy(
             isPlaying = false,
             isBuffering = false,
-            errorMessage = error.localizedMessage ?: "Audio playback failed",
+            errorMessage = error.localizedMessage ?: fallback,
           )
         }
       }
@@ -226,7 +229,8 @@ class PlaybackController(
     val controller =
       runCatching { ensureConnected() }
         .onFailure { err ->
-          _uiState.update { it.copy(errorMessage = err.localizedMessage ?: "Could not connect to player") }
+          val fallback = AppLanguageManager.createLocalizedContext(context).getString(R.string.msg_player_connect_failed)
+          _uiState.update { it.copy(errorMessage = err.localizedMessage ?: fallback) }
         }
         .getOrNull() ?: return
 
@@ -292,10 +296,11 @@ class PlaybackController(
     }
 
     if (!controller.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)) {
+      val msg = AppLanguageManager.createLocalizedContext(context).getString(R.string.msg_player_unavailable)
       _uiState.update {
         it.copy(
           isBuffering = false,
-          errorMessage = "Player session unavailable. Please try again.",
+          errorMessage = msg,
         )
       }
       return

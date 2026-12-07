@@ -181,9 +181,11 @@ class RssFeedParser(
     fun buildResult(): ParsedPodcastFeed {
       val resolvedArtwork = channelArtwork
       val finalizedEpisodes =
-        episodes.map { ep ->
-          if (ep.artworkUrl.isBlank()) ep.copy(artworkUrl = resolvedArtwork) else ep
-        }
+        episodes
+          .distinctBy { it.id }
+          .map { ep ->
+            if (ep.artworkUrl.isBlank()) ep.copy(artworkUrl = resolvedArtwork) else ep
+          }
       return ParsedPodcastFeed(
         feedUrl = feedUrl,
         title = channelTitle.ifBlank { "Untitled Podcast" },

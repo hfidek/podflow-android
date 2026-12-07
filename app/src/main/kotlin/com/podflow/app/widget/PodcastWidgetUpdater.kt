@@ -20,6 +20,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.podflow.app.MainActivity
 import com.podflow.app.R
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.remote.NetworkClient
 import com.podflow.app.ui.Formatters
 import java.io.File
@@ -201,10 +202,11 @@ object PodcastWidgetUpdater {
     includeExtraControls: Boolean,
     includeProgress: Boolean,
   ): RemoteViews {
+    val localized = AppLanguageManager.createLocalizedContext(context)
     val views = RemoteViews(context.packageName, layoutResId)
 
-    val title = snapshot.episodeTitle.ifBlank { context.getString(R.string.widget_idle_title) }
-    val subtitle = snapshot.podcastTitle.ifBlank { context.getString(R.string.widget_idle_subtitle) }
+    val title = snapshot.episodeTitle.ifBlank { localized.getString(R.string.widget_idle_title) }
+    val subtitle = snapshot.podcastTitle.ifBlank { localized.getString(R.string.widget_idle_subtitle) }
     views.setTextViewText(R.id.widget_episode_title, title)
     views.setTextViewText(R.id.widget_podcast_title, subtitle)
 
@@ -262,7 +264,7 @@ object PodcastWidgetUpdater {
         if (snapshot.durationMs > 0L) {
           "${Formatters.formatTimestampMs(snapshot.positionMs)} / ${Formatters.formatTimestampMs(snapshot.durationMs)}"
         } else {
-          context.getString(R.string.widget_idle_subtitle)
+          localized.getString(R.string.widget_idle_subtitle)
         }
       views.setTextViewText(R.id.widget_time_label, timeText)
       views.setViewVisibility(

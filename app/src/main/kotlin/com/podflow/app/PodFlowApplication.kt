@@ -8,6 +8,7 @@ import coil.memory.MemoryCache
 import com.podflow.app.data.PodcastRepository
 import com.podflow.app.data.backup.CloudAutoBackupManager
 import com.podflow.app.data.local.PodFlowDatabase
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.GlobalSettingsStore
 import com.podflow.app.data.model.StatsAndBackupPrefs
 import com.podflow.app.data.remote.ItunesSearchService
@@ -17,7 +18,7 @@ import com.podflow.app.download.EpisodeDownloadManager
 import com.podflow.app.player.PlaybackController
 import java.io.File
 
-class AppContainer(application: Application) {
+class AppContainer(val application: Application) {
   val database: PodFlowDatabase = PodFlowDatabase.getInstance(application)
   private val podcastDao = database.podcastDao()
   private val searchService = ItunesSearchService()
@@ -53,6 +54,7 @@ class PodFlowApplication : Application(), ImageLoaderFactory {
 
   override fun onCreate() {
     super.onCreate()
+    AppLanguageManager.applyDefaultLocale(GlobalSettingsStore.readAppLanguage(this), this)
     NetworkClient.initialize(this)
     container = AppContainer(this)
   }

@@ -1,14 +1,18 @@
 package com.podflow.app.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.podflow.app.AppContainer
+import com.podflow.app.R
 import com.podflow.app.data.PodcastRepository
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.EpisodeWithPodcast
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.local.QueueItemWithEpisode
+import com.podflow.app.data.model.AppLanguage
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.DownloadFilterPolicy
 import com.podflow.app.data.model.GlobalListeningStats
 import com.podflow.app.data.model.GlobalPodcastSettings
@@ -21,6 +25,7 @@ import com.podflow.app.download.DownloadRequestResult
 import com.podflow.app.player.PlaybackController
 import com.podflow.app.player.PlaybackPositionState
 import com.podflow.app.player.PlaybackUiState
+import com.podflow.app.widget.PodcastWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,9 +63,13 @@ data class DiscoverUiState(
 )
 
 class PodFlowViewModel(
+  private val appContext: Context,
   private val repository: PodcastRepository,
   val playbackController: PlaybackController,
 ) : ViewModel() {
+
+  private fun str(resId: Int, vararg args: Any): String =
+    AppLanguageManager.createLocalizedContext(appContext, globalSettings.value.appLanguage).getString(resId, *args)
 
   val globalSettings: StateFlow<GlobalPodcastSettings> = repository.globalSettings
   val linkedBackupUri: StateFlow<String?> = repository.linkedBackupUri
@@ -187,7 +196,7 @@ class PodFlowViewModel(
                   DiscoverPreviewState(
                     podcast = podcast,
                     isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Couldn't load podcast description",
+                    errorMessage = err.localizedMessage ?: str(R.string.msg_preview_error),
                   )
               )
             } else {
@@ -227,7 +236,7 @@ class PodFlowViewModel(
           _discoverState.update {
             it.copy(
               isSearching = false,
-              errorMessage = err.localizedMessage ?: "Search failed. Check your internet connection.",
+              errorMessage = err.localizedMessage ?: str(R.string.msg_search_failed),
             )
           }
         }
@@ -242,11 +251,11 @@ class PodFlowViewModel(
       repository
         .subscribeByFeedUrl(normalized, fallbackArtworkUrl)
         .onSuccess { result ->
-          _messages.tryEmit("Subscribed to ${result.podcast.title} (${result.totalEpisodes} episodes)")
+          _messages.tryEmit(str(R.string.msg_subscribed, result.podcast.title, result.totalEpisodes))
           onSubscribed?.invoke(result.podcast.feedUrl)
         }
         .onFailure { err ->
-          _messages.tryEmit(err.localizedMessage ?: "Failed to load RSS feed")
+          _messages.tryEmit(err.localizedMessage ?: str(R.string.msg_feed_failed))
         }
       _discoverState.update { it.copy(subscribingFeedUrls = it.subscribingFeedUrls - normalized) }
     }
@@ -260,10 +269,14 @@ class PodFlowViewModel(
       _isRefreshing.value = false
       val msg =
         when {
-          result.refreshedPodcasts == 0 -> "No podcasts to refresh"
+          result.refreshedPodcasts == 0 -> str(R.string.msg_no_podcasts_refresh)
           result.totalNewEpisodes > 0 ->
-            "Refreshed ${result.refreshedPodcasts} podcast${if (result.refreshedPodcasts == 1) "" else "s"} • ${result.totalNewEpisodes} new episode${if (result.totalNewEpisodes == 1) "" else "s"}"
-          else -> "All podcasts up to date"
+            if (result.refreshedPodcasts == 1) {
+              str(R.string.msg_refreshed_all_single, result.totalNewEpisodes)
+            } else {
+              str(R.string.msg_refreshed_all, result.refreshedPodcasts, result.totalNewEpisodes)
+            }
+          else -> str(R.string.msg_all_up_to_date)
         }
       _messages.tryEmit(msg)
     }
@@ -279,18 +292,21 @@ class PodFlowViewModel(
           val msg =
             when {
               result.newEpisodesCount > 0 -> {
+                val base =
+                  if (result.newEpisodesCount == 1) str(R.string.msg_new_episodes_single)
+                  else str(R.string.msg_new_episodes_plural, result.newEpisodesCount)
                 val autoInfo =
                   result.autoDownloadResult?.takeIf { it.enqueuedCount > 0 }?.let {
-                    " • Downloading ${it.enqueuedCount}"
+                    str(R.string.msg_downloading_count, it.enqueuedCount)
                   }.orEmpty()
-                "${result.newEpisodesCount} new episode${if (result.newEpisodesCount == 1) "" else "s"}$autoInfo"
+                "$base$autoInfo"
               }
-              else -> "${result.podcast.title} is up to date"
+              else -> str(R.string.msg_podcast_up_to_date, result.podcast.title)
             }
           _messages.tryEmit(msg)
         }
         .onFailure { err ->
-          _messages.tryEmit(err.localizedMessage ?: "Refresh failed")
+          _messages.tryEmit(err.localizedMessage ?: str(R.string.msg_refresh_failed))
         }
       _isRefreshing.value = false
     }
@@ -299,9 +315,17 @@ class PodFlowViewModel(
   fun unsubscribe(feedUrl: String, onComplete: () -> Unit = {}) {
     viewModelScope.launch {
       repository.unsubscribe(feedUrl)
-      _messages.tryEmit("Unsubscribed from podcast")
+      _messages.tryEmit(str(R.string.msg_unsubscribed))
       onComplete()
     }
+  }
+
+  fun setAppLanguage(language: AppLanguage) {
+    if (globalSettings.value.appLanguage == language) return
+    repository.updateAppLanguage(language)
+    AppLanguageManager.applyDefaultLocale(language, appContext)
+    PodcastWidgetUpdater.updateAllWidgetsAsync(appContext)
+    _messages.tryEmit(str(R.string.msg_language_updated))
   }
 
   fun saveGlobalSettings(
@@ -314,23 +338,33 @@ class PodFlowViewModel(
           settings = settings,
           protectedEpisodeId = playbackState.value.currentEpisode?.id,
         )
+      AppLanguageManager.applyDefaultLocale(settings.appLanguage, appContext)
       if (downloadMatchingNow) {
         val batch = repository.downloadMatchingForGlobalPodcasts()
         val parts = buildList {
-          add("Global settings saved")
+          add(str(R.string.msg_global_settings_saved))
           if (batch.enqueuedCount > 0) {
-            add("Queued ${batch.enqueuedCount} episode${if (batch.enqueuedCount == 1) "" else "s"}")
+            add(
+              if (batch.enqueuedCount == 1) str(R.string.msg_queued_episodes_single)
+              else str(R.string.msg_queued_episodes_plural, batch.enqueuedCount)
+            )
           }
           if (prunedCount > 0) {
-            add("Removed $prunedCount old offline")
+            add(
+              if (prunedCount == 1) str(R.string.msg_pruned_offline_single)
+              else str(R.string.msg_pruned_offline_plural, prunedCount)
+            )
           }
         }
         _messages.tryEmit(parts.joinToString(" • "))
       } else {
         val parts = buildList {
-          add("Global settings saved")
+          add(str(R.string.msg_global_settings_saved))
           if (prunedCount > 0) {
-            add("Removed $prunedCount old offline episode${if (prunedCount == 1) "" else "s"}")
+            add(
+              if (prunedCount == 1) str(R.string.msg_pruned_offline_single)
+              else str(R.string.msg_pruned_offline_plural, prunedCount)
+            )
           }
         }
         _messages.tryEmit(parts.joinToString(" • "))
@@ -366,20 +400,35 @@ class PodFlowViewModel(
       if (downloadMatchingNow) {
         val batch = repository.downloadMatchingEpisodesForPodcast(feedUrl)
         val parts = buildList {
-          add(if (useCustomSettings) "Custom settings saved" else "Using global settings")
+          add(
+            if (useCustomSettings) str(R.string.msg_custom_settings_saved)
+            else str(R.string.msg_using_global_settings)
+          )
           if (batch.enqueuedCount > 0) {
-            add("Queued ${batch.enqueuedCount} episode${if (batch.enqueuedCount == 1) "" else "s"}")
+            add(
+              if (batch.enqueuedCount == 1) str(R.string.msg_queued_episodes_single)
+              else str(R.string.msg_queued_episodes_plural, batch.enqueuedCount)
+            )
           }
           if (prunedCount > 0) {
-            add("Removed $prunedCount old offline")
+            add(
+              if (prunedCount == 1) str(R.string.msg_pruned_offline_single)
+              else str(R.string.msg_pruned_offline_plural, prunedCount)
+            )
           }
         }
         _messages.tryEmit(parts.joinToString(" • "))
       } else {
         val parts = buildList {
-          add(if (useCustomSettings) "Custom podcast settings saved" else "Reset to global settings")
+          add(
+            if (useCustomSettings) str(R.string.msg_custom_settings_saved)
+            else str(R.string.msg_reset_global_settings)
+          )
           if (prunedCount > 0) {
-            add("Removed $prunedCount old offline episode${if (prunedCount == 1) "" else "s"}")
+            add(
+              if (prunedCount == 1) str(R.string.msg_pruned_offline_single)
+              else str(R.string.msg_pruned_offline_plural, prunedCount)
+            )
           }
         }
         _messages.tryEmit(parts.joinToString(" • "))
@@ -394,8 +443,8 @@ class PodFlowViewModel(
   ) {
     viewModelScope.launch {
       when (val result = repository.requestEpisodeDownload(episode, podcast, bypassFilter)) {
-        is DownloadRequestResult.Enqueued -> _messages.tryEmit("Downloading \"${episode.title}\"")
-        is DownloadRequestResult.AlreadyDownloaded -> _messages.tryEmit("Already downloaded")
+        is DownloadRequestResult.Enqueued -> _messages.tryEmit(str(R.string.msg_downloading_episode, episode.title))
+        is DownloadRequestResult.AlreadyDownloaded -> _messages.tryEmit(str(R.string.msg_already_downloaded))
         is DownloadRequestResult.BlockedByDurationFilter -> {
           _pendingFilterOverride.value =
             PendingFilterOverride(
@@ -422,14 +471,14 @@ class PodFlowViewModel(
   fun cancelDownload(episodeId: String) {
     viewModelScope.launch {
       repository.cancelDownload(episodeId)
-      _messages.tryEmit("Download canceled")
+      _messages.tryEmit(str(R.string.msg_download_canceled))
     }
   }
 
   fun deleteDownload(episodeId: String) {
     viewModelScope.launch {
       repository.deleteDownload(episodeId)
-      _messages.tryEmit("Removed offline download")
+      _messages.tryEmit(str(R.string.msg_download_removed))
     }
   }
 
@@ -449,19 +498,19 @@ class PodFlowViewModel(
         (pos.durationMs <= 0L || pos.positionMs < pos.durationMs - 15_000L)
     playbackController.playEpisode(episode, podcastTitle)
     if (switchingFromDifferentUnfinished) {
-      _messages.tryEmit("Queued \"${previous.title}\" to resume next")
+      _messages.tryEmit(str(R.string.msg_queued_resume_next, previous.title))
     }
   }
 
   fun playNext(episode: EpisodeEntity) {
     val currentId = playbackState.value.currentEpisode?.id
     if (episode.id == currentId) {
-      _messages.tryEmit("Already playing")
+      _messages.tryEmit(str(R.string.msg_already_playing))
       return
     }
     viewModelScope.launch {
       repository.enqueuePlayNext(episode.id, currentId)
-      _messages.tryEmit("Play Next: \"${episode.title}\"")
+      _messages.tryEmit(str(R.string.msg_play_next_added, episode.title))
     }
   }
 
@@ -480,7 +529,7 @@ class PodFlowViewModel(
   fun clearQueue() {
     viewModelScope.launch {
       repository.clearQueue()
-      _messages.tryEmit("Queue cleared")
+      _messages.tryEmit(str(R.string.msg_queue_cleared))
     }
   }
 
@@ -501,10 +550,10 @@ class PodFlowViewModel(
         repository.recordLinkedBackupUri(uriString)
       }
         .onSuccess {
-          _messages.tryEmit("Backup saved to cloud storage")
+          _messages.tryEmit(str(R.string.msg_backup_saved))
         }
         .onFailure { err ->
-          _messages.tryEmit(err.localizedMessage ?: "Failed to save backup")
+          _messages.tryEmit(err.localizedMessage ?: str(R.string.msg_backup_save_failed))
         }
       _isBackupBusy.value = false
     }
@@ -529,14 +578,23 @@ class PodFlowViewModel(
           if (!uriString.isNullOrBlank()) {
             repository.recordLinkedBackupUri(uriString)
           }
+          AppLanguageManager.applyDefaultLocale(globalSettings.value.appLanguage, appContext)
+          PodcastWidgetUpdater.updateAllWidgetsAsync(appContext)
           val msg =
-            "Restored ${summary.podcastsRestored} podcast${if (summary.podcastsRestored == 1) "" else "s"}" +
-              (if (summary.customOverridesRestored > 0) " (${summary.customOverridesRestored} custom)" else "") +
-              " & ${summary.progressRestored} progress item${if (summary.progressRestored == 1) "" else "s"}"
+            if (summary.customOverridesRestored > 0) {
+              str(
+                R.string.msg_backup_restored_custom,
+                summary.podcastsRestored,
+                summary.customOverridesRestored,
+                summary.progressRestored,
+              )
+            } else {
+              str(R.string.msg_backup_restored, summary.podcastsRestored, summary.progressRestored)
+            }
           _messages.tryEmit(msg)
         }
         .onFailure { err ->
-          _messages.tryEmit(err.localizedMessage ?: "Failed to restore backup file")
+          _messages.tryEmit(err.localizedMessage ?: str(R.string.msg_backup_restore_failed))
         }
       _isBackupBusy.value = false
     }
@@ -554,6 +612,7 @@ class PodFlowViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
           PodFlowViewModel(
+            appContext = container.application,
             repository = container.repository,
             playbackController = container.playbackController,
           ) as T

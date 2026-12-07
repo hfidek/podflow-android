@@ -1,5 +1,6 @@
 package com.podflow.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,10 +49,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.podflow.app.R
 import com.podflow.app.data.local.EpisodeEntity
 import com.podflow.app.data.local.PodcastEntity
 import com.podflow.app.data.model.DownloadFilterPolicy
@@ -96,26 +100,27 @@ fun PodcastDetailScreen(
 ) {
   var showSettingsSheet by remember { mutableStateOf(false) }
   var showUnsubscribeDialog by remember { mutableStateOf(false) }
+  val context = LocalContext.current
 
   Column(modifier = Modifier.fillMaxSize()) {
     TopAppBar(
       title = {
         Text(
-          text = podcast?.title ?: "Podcast",
+          text = podcast?.title ?: stringResource(R.string.podcast_default_title),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       },
       navigationIcon = {
         IconButton(onClick = onBackClick) {
-          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+          Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
         }
       },
       actions = {
         IconButton(onClick = { showSettingsSheet = true }) {
           Icon(
             imageVector = Icons.Default.Settings,
-            contentDescription = "Podcast settings",
+            contentDescription = stringResource(R.string.cd_podcast_settings),
           )
         }
       },
@@ -174,11 +179,11 @@ fun PodcastDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Text(
-              text = "Episodes (${visibleEpisodes.size})",
+              text = stringResource(R.string.podcast_episodes_count, visibleEpisodes.size),
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
-            val activeSummary = buildActiveSettingsTag(effective)
+            val activeSummary = buildActiveSettingsTag(context, effective)
             if (activeSummary != null) {
               Text(
                 text = activeSummary,
@@ -208,7 +213,7 @@ fun PodcastDetailScreen(
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                  text = "No episodes match your ≥ ${effective.minDownloadDurationMinutes} min filter",
+                  text = stringResource(R.string.podcast_all_filtered_title, effective.minDownloadDurationMinutes),
                   style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.SemiBold,
                   textAlign = TextAlign.Center,
@@ -216,9 +221,9 @@ fun PodcastDetailScreen(
                 Text(
                   text =
                     if (effective.isCustomOverride) {
-                      "Open the settings menu in the top right to lower or turn off this podcast's custom length filter."
+                      stringResource(R.string.podcast_all_filtered_custom)
                     } else {
-                      "This podcast is using Global Settings. Open the settings menu to set a custom filter for this podcast."
+                      stringResource(R.string.podcast_all_filtered_global)
                     },
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -227,7 +232,7 @@ fun PodcastDetailScreen(
                 FilledTonalButton(onClick = { showSettingsSheet = true }) {
                   Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(modifier = Modifier.width(6.dp))
-                  Text("Open Settings")
+                  Text(stringResource(R.string.podcast_open_settings))
                 }
               }
             }
@@ -291,11 +296,9 @@ fun PodcastDetailScreen(
     if (showUnsubscribeDialog) {
       AlertDialog(
         onDismissRequest = { showUnsubscribeDialog = false },
-        title = { Text("Unsubscribe?") },
+        title = { Text(stringResource(R.string.podcast_unsubscribe_title)) },
         text = {
-          Text(
-            "Unsubscribe from \"${podcast.title}\"? Any offline episode downloads for this podcast will also be removed."
-          )
+          Text(stringResource(R.string.podcast_unsubscribe_message, podcast.title))
         },
         confirmButton = {
           TextButton(
@@ -304,30 +307,32 @@ fun PodcastDetailScreen(
               onUnsubscribeClick()
             }
           ) {
-            Text("Unsubscribe", color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.podcast_unsubscribe_action), color = MaterialTheme.colorScheme.error)
           }
         },
         dismissButton = {
-          TextButton(onClick = { showUnsubscribeDialog = false }) { Text("Cancel") }
+          TextButton(onClick = { showUnsubscribeDialog = false }) { Text(stringResource(R.string.common_cancel)) }
         },
       )
     }
   }
 }
 
-private fun buildActiveSettingsTag(effective: EffectivePodcastSettings): String? {
+private fun buildActiveSettingsTag(context: Context, effective: EffectivePodcastSettings): String? {
   val parts = buildList {
     if (effective.downloadFilterEnabled && effective.minDownloadDurationMinutes > 0) {
       add("≥ ${effective.minDownloadDurationMinutes}m")
     }
     when (effective.retentionMode) {
-      OfflineRetentionMode.BY_QUANTITY -> add("Keep ${effective.retentionMaxCount}")
-      OfflineRetentionMode.BY_DAYS_OLD -> add("Keep ${effective.retentionMaxDays}d")
+      OfflineRetentionMode.BY_QUANTITY -> add(context.getString(R.string.podcast_tag_keep_count, effective.retentionMaxCount))
+      OfflineRetentionMode.BY_DAYS_OLD -> add(context.getString(R.string.podcast_tag_keep_days, effective.retentionMaxDays))
       OfflineRetentionMode.UNLIMITED -> Unit
     }
   }
-  if (parts.isEmpty()) return if (effective.isCustomOverride) "Custom" else null
-  val prefix = if (effective.isCustomOverride) "Custom" else "Global"
+  val prefix =
+    if (effective.isCustomOverride) context.getString(R.string.podcast_tag_custom)
+    else context.getString(R.string.podcast_tag_global)
+  if (parts.isEmpty()) return if (effective.isCustomOverride) prefix else null
   return "$prefix • ${parts.joinToString(" • ")}"
 }
 
@@ -364,14 +369,19 @@ private fun PodcastHeaderSection(podcast: PodcastEntity) {
         )
         if (podcast.listeningTimeMs > 0L || podcast.timeSavedSkippingMs > 0L) {
           Spacer(modifier = Modifier.height(4.dp))
-          val statParts = buildList {
+          val playedStat =
             if (podcast.listeningTimeMs > 0L) {
-              add("Played ${Formatters.formatListeningDurationMs(podcast.listeningTimeMs)}")
+              stringResource(R.string.podcast_stat_played, Formatters.formatListeningDurationMs(podcast.listeningTimeMs))
+            } else {
+              null
             }
+          val skippedStat =
             if (podcast.timeSavedSkippingMs > 0L) {
-              add("Skipped ${Formatters.formatListeningDurationMs(podcast.timeSavedSkippingMs)}")
+              stringResource(R.string.podcast_stat_skipped, Formatters.formatListeningDurationMs(podcast.timeSavedSkippingMs))
+            } else {
+              null
             }
-          }
+          val statParts = listOfNotNull(playedStat, skippedStat)
           Text(
             text = statParts.joinToString(" • "),
             style = MaterialTheme.typography.labelSmall,
@@ -396,7 +406,10 @@ private fun PodcastHeaderSection(podcast: PodcastEntity) {
           onClick = { expandDescription = !expandDescription },
           contentPadding = PaddingValues(0.dp),
         ) {
-          Text(if (expandDescription) "Show less" else "Read more")
+          Text(
+            if (expandDescription) stringResource(R.string.podcast_show_less)
+            else stringResource(R.string.podcast_read_more)
+          )
         }
       }
     }
@@ -422,6 +435,7 @@ private fun PodcastSettingsBottomSheet(
   ) -> Unit,
   onUnsubscribeRequested: () -> Unit,
 ) {
+  val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val initial = PodcastSettingsResolver.resolve(podcast, globalSettings)
 
@@ -480,7 +494,7 @@ private fun PodcastSettingsBottomSheet(
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Podcast Settings",
+            text = stringResource(R.string.podcast_settings_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
           )
@@ -509,25 +523,27 @@ private fun PodcastSettingsBottomSheet(
         ) {
           Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
-              text = "Custom settings for this podcast",
+              text = stringResource(R.string.podcast_custom_switch_title),
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
             )
             Text(
               text =
                 if (useCustomSettings) {
-                  "Overrides global settings for this podcast only"
+                  stringResource(R.string.podcast_custom_switch_on)
                 } else {
-                  "Using Global Settings (${
+                  stringResource(
+                    R.string.podcast_custom_switch_off,
                     formatSettingsSummary(
+                      context = context,
                       filterEnabled = globalSettings.downloadFilterEnabled,
                       minMinutes = globalSettings.minDownloadDurationMinutes,
                       retentionMode = globalSettings.retentionMode,
                       retentionMaxCount = globalSettings.retentionMaxCount,
                       retentionMaxDays = globalSettings.retentionMaxDays,
                       autoDownloadEnabled = globalSettings.autoDownloadEnabled,
-                    )
-                  })"
+                    ),
+                  )
                 },
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -565,7 +581,7 @@ private fun PodcastSettingsBottomSheet(
             minMinutes = value
             customMinutesInput = text
           },
-          filterSummaryLine = "$matchingCount of ${episodes.size} episodes shown • $hiddenCount hidden",
+          filterSummaryLine = stringResource(R.string.podcast_filter_summary, matchingCount, episodes.size, hiddenCount),
           retentionMode = retentionMode,
           onRetentionModeChange = { retentionMode = it },
           retentionMaxCount = retentionMaxCount,
@@ -582,7 +598,7 @@ private fun PodcastSettingsBottomSheet(
           },
           autoDownloadEnabled = autoDownloadEnabled,
           onAutoDownloadEnabledChange = { autoDownloadEnabled = it },
-          autoDownloadSubtitle = "Automatically download new matching episodes when refreshing this podcast",
+          autoDownloadSubtitle = stringResource(R.string.podcast_autodownload_subtitle),
         )
       }
 
@@ -605,7 +621,12 @@ private fun PodcastSettingsBottomSheet(
           },
           modifier = Modifier.weight(1f),
         ) {
-          Text(if (useCustomSettings) "Save Custom" else "Use Global")
+          Text(
+            text =
+              if (useCustomSettings) stringResource(R.string.podcast_save_custom)
+              else stringResource(R.string.podcast_use_global),
+            maxLines = 1,
+          )
         }
         Button(
           onClick = {
@@ -622,7 +643,11 @@ private fun PodcastSettingsBottomSheet(
           },
           modifier = Modifier.weight(1f),
         ) {
-          Text("Save & Download")
+          Text(
+            text = stringResource(R.string.podcast_save_and_download),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
 
@@ -639,7 +664,7 @@ private fun PodcastSettingsBottomSheet(
           modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Unsubscribe from Podcast", color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.podcast_unsubscribe_button), color = MaterialTheme.colorScheme.error)
       }
     }
   }

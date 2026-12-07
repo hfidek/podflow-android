@@ -1,6 +1,7 @@
 package com.podflow.app.player
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -27,6 +28,7 @@ import com.podflow.app.PodFlowApplication
 import com.podflow.app.R
 import com.podflow.app.data.backup.CloudAutoBackupManager
 import com.podflow.app.data.local.PodFlowDatabase
+import com.podflow.app.data.model.AppLanguageManager
 import com.podflow.app.data.model.GlobalSettingsStore
 import com.podflow.app.data.model.ListeningStatsAggregator
 import com.podflow.app.data.model.QueueOrderer
@@ -41,7 +43,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -196,7 +200,22 @@ class PodcastPlaybackService : MediaLibraryService() {
         mediaLibrarySession?.notifyChildrenChanged(PodcastAutoCatalog.TAB_LATEST, Int.MAX_VALUE, null)
       }
     }
+    serviceScope.launch {
+      globalSettingsStore.settings.map { it.appLanguage }.distinctUntilChanged().drop(1).collect {
+        withContext(Dispatchers.Main) {
+          val speed = mediaLibrarySession?.player?.playbackParameters?.speed ?: activePlaybackSpeed
+          updateCustomCarButtons(speed)
+        }
+        mediaLibrarySession?.notifyChildrenChanged(PodcastAutoCatalog.ROOT_ID, Int.MAX_VALUE, null)
+        mediaLibrarySession?.notifyChildrenChanged(PodcastAutoCatalog.TAB_QUEUE, Int.MAX_VALUE, null)
+        mediaLibrarySession?.notifyChildrenChanged(PodcastAutoCatalog.TAB_LATEST, Int.MAX_VALUE, null)
+        mediaLibrarySession?.notifyChildrenChanged(PodcastAutoCatalog.TAB_DOWNLOADS, Int.MAX_VALUE, null)
+      }
+    }
   }
+
+  private fun localizedContext(): Context =
+    AppLanguageManager.createLocalizedContext(applicationContext, globalSettingsStore.current().appLanguage)
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
     mediaLibrarySession
@@ -228,19 +247,21 @@ class PodcastPlaybackService : MediaLibraryService() {
     super.onDestroy()
   }
 
-  private fun buildCarButtons(speed: Float): List<CommandButton> =
-    listOf(
+  private fun buildCarButtons(speed: Float): List<CommandButton> {
+    val ctx = localizedContext()
+    return listOf(
       CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD)
-        .setDisplayName("Next in Queue")
+        .setDisplayName(ctx.getString(R.string.auto_btn_next_queue))
         .setSessionCommand(CMD_SKIP_NEXT)
         .setCustomIconResId(R.drawable.ic_widget_skip_next)
         .build(),
       CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-        .setDisplayName("Speed ${Formatters.formatSpeed(speed)}")
+        .setDisplayName(ctx.getString(R.string.auto_btn_speed, Formatters.formatSpeed(speed)))
         .setSessionCommand(CMD_CYCLE_SPEED)
         .setCustomIconResId(R.drawable.ic_widget_speed)
         .build(),
     )
+  }
 
   private fun updateCustomCarButtons(speed: Float) {
     mediaLibrarySession?.setMediaButtonPreferences(buildCarButtons(speed))
@@ -309,7 +330,7 @@ class PodcastPlaybackService : MediaLibraryService() {
       params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
       serviceScope.future {
-        val all = PodcastAutoCatalog.getChildren(parentId, dao, globalSettingsStore.current())
+        val all = PodcastAutoCatalog.getChildren(parentId, dao, globalSettingsStore.current(), localizedContext())
         val paged = paginate(all, page, pageSize)
         LibraryResult.ofItemList(ImmutableList.copyOf(paged), params)
       }
@@ -320,7 +341,7 @@ class PodcastPlaybackService : MediaLibraryService() {
       mediaId: String,
     ): ListenableFuture<LibraryResult<MediaItem>> =
       serviceScope.future {
-        val item = PodcastAutoCatalog.getItem(mediaId, dao)
+        val item = PodcastAutoCatalog.getItem(mediaId, dao, localizedContext())
         if (item != null) {
           LibraryResult.ofItem(item, null)
         } else {
@@ -335,7 +356,7 @@ class PodcastPlaybackService : MediaLibraryService() {
       params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> =
       serviceScope.future {
-        val results = PodcastAutoCatalog.search(query, dao, globalSettingsStore.current())
+        val results = PodcastAutoCatalog.search(query, dao, globalSettingsStore.current(), localizedContext())
         cachedSearchQuery = query
         cachedSearchResults = results
         cachedSearchAtMs = SystemClock.elapsedRealtime()
@@ -357,7 +378,7 @@ class PodcastPlaybackService : MediaLibraryService() {
           if (query == cachedSearchQuery && now - cachedSearchAtMs <= SEARCH_CACHE_TTL_MS) {
             cachedSearchResults
           } else {
-            PodcastAutoCatalog.search(query, dao, globalSettingsStore.current()).also {
+            PodcastAutoCatalog.search(query, dao, globalSettingsStore.current(), localizedContext()).also {
               cachedSearchQuery = query
               cachedSearchResults = it
               cachedSearchAtMs = now
